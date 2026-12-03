@@ -110,14 +110,14 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         if (!File.Exists(Path.Combine(files.Bin, "WinDivert64.sys")))
             throw new InvalidOperationException("Нет файла WinDivert64.sys: удалён антивирусом. Нужны исключение для папки модуля и переустановка модуля.");
 
+        var command = files.BuildCommand(strategy);
         files.EnsureUserLists();
         await EnableTcpTimestampsAsync(ct);
-        var args = files.BuildArgs(strategy);
 
         SetStatus(ModuleState.Starting, strategy);
         if (_settings.Mode == RunMode.Service)
         {
-            await InstallServiceAsync(strategy, args, ct);
+            await InstallServiceAsync(strategy, command, ct);
             var r = await ServiceUtil.StartAsync(ServiceName, ct);
             if (!await ServiceUtil.WaitForAsync(ServiceName, s => s == ServiceState.Running, TimeSpan.FromSeconds(10), ct))
             {
@@ -130,19 +130,19 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
             if (await ServiceUtil.QueryAsync(ServiceName, ct) != ServiceState.NotInstalled)
                 await RemoveServiceAsync(ct);   // режим «процесс»: старая служба мешала бы (второй winws)
 
-            var psi = new ProcessStartInfo(files.WinwsExe)
+            var psi = new ProcessStartInfo(files.EnginePath(command.Executable))
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WorkingDirectory = files.Bin,
             };
-            foreach (var a in args) psi.ArgumentList.Add(a);
-            using var p = Process.Start(psi) ?? throw new InvalidOperationException("winws.exe не запустился.");
+            foreach (var arg in command.Arguments) psi.ArgumentList.Add(arg);
+            using var p = Process.Start(psi) ?? throw new InvalidOperationException($"{command.Executable} не запустился.");
 
             // winws с неверными аргументами или без драйвера завершается сразу.
             if (p.WaitForExit(2500))
             {
-                SetStatus(ModuleState.Error, "winws.exe сразу завершился",
+                SetStatus(ModuleState.Error, $"{command.Executable} сразу завершился",
                     $"Код выхода {p.ExitCode}. Сообщение winws — «Запустить в окне». Частые причины: антивирус удалил WinDivert, запущен другой обход блокировок (GoodbyeDPI), выключена служба BFE.");
                 return;
             }
@@ -209,7 +209,7 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         var ourService = service != ServiceState.NotInstalled && IsOurService();
         Conflict = null;
 
-        var foreign = ProcessUtil.Find("winws.exe").Where(p => !OurPath(p)).ToList();
+        var foreign = FindEngineProcesses(ours: false);
         if (foreign.Count > 0)
             Conflict = await DescribeForeignAsync(foreign[0], ct);
         else
@@ -249,10 +249,15 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         {
             if (ours.Count == 0 || CurrentStrategy is not { } strategy) return null;
             if (ProcessUtil.TryGetCommandLine(ours[0].Id) is not { } running) return null;
-            var expected = BatStrategyParser.ToCommandLine(Files.BuildArgs(strategy));
-            return Normalize(TrimExe(running)) != Normalize(expected);
+            var command = Files.BuildCommand(strategy);
+            var expected = BatStrategyParser.ToCommandLine(command.Arguments);
+            var actual = TrimExe(running);
+            if (command.Executable == "winws2.exe" && actual.StartsWith("--chdir ", StringComparison.Ordinal))
+                actual = actual["--chdir ".Length..];
+            return !string.Equals(Path.GetFileName(ProcessUtil.TryGetPath(ours[0])), command.Executable, StringComparison.OrdinalIgnoreCase)
+                || Normalize(actual) != Normalize(expected);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or FormatException)
         {
             return null;
         }
@@ -267,8 +272,12 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
 
     private static string TrimExe(string commandLine)
     {
-        var i = commandLine.IndexOf("winws.exe", StringComparison.OrdinalIgnoreCase);
-        return i < 0 ? commandLine : commandLine[(i + "winws.exe".Length)..].TrimStart('"', ' ');
+        foreach (var name in ZapretFiles.EngineNames)
+        {
+            var index = commandLine.IndexOf(name, StringComparison.OrdinalIgnoreCase);
+            if (index >= 0) return commandLine[(index + name.Length)..].TrimStart('"', ' ');
+        }
+        return commandLine;
     }
 
     /// <summary>
@@ -289,7 +298,7 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
             service ??= await ServiceUtil.FindByProcessIdAsync(parentId, ct);
         }
 
-        var text = $"Запущен winws.exe не из этого модуля: {path}.";
+        var text = $"Запущен процесс zapret из другой папки: {path}.";
         if (service is not null)
             text += $" Его запускает служба Windows «{service}»" + (launcher is not null ? $" ({launcher})." : ".");
         else if (launcher is not null)
@@ -308,7 +317,7 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         var r = await ServiceUtil.DeleteAsync(service, ct);
         if (!r.Ok && await ServiceUtil.QueryAsync(service, ct) != ServiceState.NotInstalled)
             throw new InvalidOperationException($"Служба «{service}» не удалена: {r.All.Trim()}");
-        foreach (var p in ProcessUtil.Find("winws.exe").Where(p => !OurPath(p)))
+        foreach (var p in FindEngineProcesses(ours: false))
         {
             using (p) ProcessUtil.KillTree(p);
         }
@@ -316,17 +325,28 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         Context.Log.Info($"Удалена служба «{service}» отдельной копии zapret");
     }
 
-    internal List<Process> OurProcesses() => ProcessUtil.Find("winws.exe", Files.WinwsExe);
+    internal List<Process> OurProcesses() => FindEngineProcesses(ours: true);
 
-    private bool OurPath(Process p) =>
-        ProcessUtil.TryGetPath(p) is { } path && string.Equals(path, Files.WinwsExe, StringComparison.OrdinalIgnoreCase);
+    private List<Process> FindEngineProcesses(bool ours)
+    {
+        var files = Files;
+        var matches = new List<Process>();
+        foreach (var process in ZapretFiles.EngineNames.SelectMany(name => ProcessUtil.Find(name)))
+        {
+            var isOurs = ProcessUtil.TryGetPath(process) is { } path && files.IsEnginePath(path);
+            if (isOurs == ours) matches.Add(process);
+            else process.Dispose();
+        }
+        return matches;
+    }
 
     // ---------- служба Windows ----------
 
     internal bool IsOurService()
     {
         using var key = Registry.LocalMachine.OpenSubKey(ServiceKey);
-        return key?.GetValue("ImagePath") is string image && image.Contains(Files.WinwsExe, StringComparison.OrdinalIgnoreCase);
+        return key?.GetValue("ImagePath") is string image
+            && ZapretFiles.EngineNames.Any(name => image.Contains(Files.EnginePath(name), StringComparison.OrdinalIgnoreCase));
     }
 
     internal static string? ReadServiceImagePath()
@@ -342,10 +362,11 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
     }
 
     /// <summary>То же, что пункт Install Service: sc create zapret … start= auto + имя стратегии в реестре.</summary>
-    private async Task InstallServiceAsync(string strategy, IReadOnlyList<string> args, CancellationToken ct)
+    private async Task InstallServiceAsync(string strategy, BatStrategyParser.Command command, CancellationToken ct)
     {
         await RemoveServiceAsync(ct);
-        var binPath = $"\"{Files.WinwsExe}\" {BatStrategyParser.ToCommandLine(args)}";
+        var workingDirectoryArg = command.Executable == "winws2.exe" ? "--chdir " : "";
+        var binPath = $"\"{Files.EnginePath(command.Executable)}\" {workingDirectoryArg}{BatStrategyParser.ToCommandLine(command.Arguments)}";
         var escaped = binPath.Replace("\"", "\\\"");
         var r = await Cli.RunRawAsync(Cli.System32("sc.exe"), $"create {ServiceName} binPath= \"{escaped}\" DisplayName= \"zapret\" start= auto", ct: ct);
         if (!r.Ok) throw new InvalidOperationException("Служба не создана: " + r.All.Trim());
@@ -394,8 +415,8 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         var strategy = CurrentStrategy ?? throw new InvalidOperationException("Нет стратегий.");
         var files = Files;
         files.EnsureUserLists();
-        var args = files.BuildArgs(strategy);
-        var cmd = $"/k title zapret: {strategy} & \"{files.WinwsExe}\" {BatStrategyParser.ToCommandLine(args)}";
+        var command = files.BuildCommand(strategy);
+        var cmd = $"/k title zapret: {strategy} & \"{files.EnginePath(command.Executable)}\" {BatStrategyParser.ToCommandLine(command.Arguments)}";
         Process.Start(new ProcessStartInfo(Cli.System32("cmd.exe"), cmd) { UseShellExecute = true, WorkingDirectory = files.Bin });
     }
 
@@ -454,14 +475,17 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         if (saved.ContainsKey("service") && CurrentStrategy is { } strategy)
         {
             // Служба была установлена — ставим заново с новыми путями. Запустит её установщик, если модуль работал.
-            await InstallServiceAsync(strategy, files.BuildArgs(strategy), ct);
+            await InstallServiceAsync(strategy, files.BuildCommand(strategy), ct);
         }
     }
 
     public string? ReadPayloadVersion() => Files.ReadVersion();
 
-    /// <summary>У zapret нет run.exe в манифесте: программа узнаётся по winws.exe.</summary>
-    public override string? ProgramMarker => @"bin\winws.exe";
+    /// <summary>У zapret нет run.exe в манифесте: программа узнаётся по одному из ядер.</summary>
+    public override string? ProgramMarker => ZapretFiles.EngineNames
+        .Where(name => File.Exists(Files.EnginePath(name)))
+        .Select(name => Path.Combine("bin", name))
+        .FirstOrDefault();
 
     public override object? CreateView() => new ZapretView(this);
 }

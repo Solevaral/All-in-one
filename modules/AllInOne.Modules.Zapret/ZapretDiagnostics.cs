@@ -133,7 +133,7 @@ internal static class ZapretDiagnostics
         await Run("Драйвер WinDivert", async () =>
         {
             // WinDivert загружен, а winws нет — драйвер держит другая программа или он завис (часто после GoodbyeDPI).
-            var winws = ProcessUtil.Find("winws.exe");
+            var winws = ZapretFiles.EngineNames.SelectMany(name => ProcessUtil.Find(name)).ToList();
             var anyWinws = winws.Count > 0;
             foreach (var p in winws) p.Dispose();
             foreach (var driver in ZapretModule.DriverServices)

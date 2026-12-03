@@ -89,4 +89,60 @@ public class BatStrategyParserTests
         const string bat = "start \"x\" /min \"%BIN%winws.exe\" --wf-tcp=%SomethingNew%";
         Assert.Throws<FormatException>(() => BatStrategyParser.Parse(bat, Vars));
     }
+
+    [Theory]
+    [InlineData("winws.exe")]
+    [InlineData("winws2.exe")]
+    public void StrategyChoosesItsOwnEngineWhenBothAreInstalled(string executable)
+    {
+        var root = Directory.CreateTempSubdirectory("zapret-engines-");
+        try
+        {
+            var files = new ZapretFiles(root.FullName);
+            Directory.CreateDirectory(files.Bin);
+            File.WriteAllText(Path.Combine(files.Bin, "winws.exe"), "");
+            File.WriteAllText(Path.Combine(files.Bin, "winws2.exe"), "");
+            File.WriteAllText(files.StrategyPath("general"),
+                $"start \"zapret\" /min \"%BIN%{executable}\" --wf-tcp-out=443,%GameFilterTCP% ^\r\n" +
+                "  --lua-init=@\"%LUA%zapret-lib.lua\"");
+
+            var command = files.BuildCommand("general");
+
+            Assert.Equal(executable, command.Executable);
+            Assert.Equal("--wf-tcp-out=443,12", command.Arguments[0]);
+            Assert.Equal($"--lua-init=@{Path.Combine(root.FullName, "lua", "zapret-lib.lua")}", command.Arguments[1]);
+
+            File.Delete(Path.Combine(files.Bin, executable));
+            Assert.True(files.Exists);
+            Assert.Throws<FileNotFoundException>(() => files.BuildCommand("general"));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("ws-disorder", "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero")]
+    [InlineData("ws-disorder2", "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero")]
+    [InlineData("ws-fake", "--blob=gz:0x00000000")]
+    [InlineData("disabled", null)]
+    public void Zapret2ExpandsYoutubeWsVariables(string mode, string? expected)
+    {
+        const string bat = """
+            start "zapret" /min "%BIN%winws2.exe" --wf-tcp-out=443 %YoutubeWSOptions% ^
+              --lua-init=@"%LUA%zapret-lib.lua" ^
+              %YoutubeWSProfile% ^
+              --filter-tcp=443
+            """;
+        var args = BatStrategyParser.Parse(bat, Vars with { YoutubeWsMode = mode });
+        Assert.Equal("--filter-tcp=443", args[^1]);
+        if (expected is null)
+            Assert.DoesNotContain("--name=GooglevideoWS", args);
+        else
+        {
+            Assert.Contains("--name=GooglevideoWS", args);
+            Assert.Contains(expected, args);
+        }
+    }
 }

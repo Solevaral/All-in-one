@@ -46,14 +46,19 @@ public sealed partial class ZapretFiles(string root)
     public string Bin => Path.Combine(Root, "bin");
     public string Lists => Path.Combine(Root, "lists");
     public string Utils => Path.Combine(Root, "utils");
-    public string WinwsExe => Path.Combine(Bin, "winws.exe");
+    internal static readonly string[] EngineNames = ["winws2.exe", "winws.exe"];
     public string ServiceBat => Path.Combine(Root, "service.bat");
 
     private string GameFilterFile => Path.Combine(Utils, "game_filter.enabled");
     private string IpsetFile => Path.Combine(Lists, "ipset-all.txt");
     private string IpsetBackup => Path.Combine(Lists, "ipset-all.txt.backup");
 
-    public bool Exists => SafeFile.Exists(WinwsExe);
+    public bool Exists => EngineNames.Any(name => SafeFile.Exists(EnginePath(name)));
+
+    internal string EnginePath(string name) => Path.Combine(Bin, name);
+
+    internal bool IsEnginePath(string path) =>
+        EngineNames.Any(name => string.Equals(path, EnginePath(name), StringComparison.OrdinalIgnoreCase));
 
     // ---------- версия ----------
 
@@ -88,11 +93,21 @@ public sealed partial class ZapretFiles(string root)
 
     public string StrategyPath(string name) => Path.Combine(Root, name + ".bat");
 
-    public IReadOnlyList<string> BuildArgs(string strategy)
+    public BatStrategyParser.Command BuildCommand(string strategy)
     {
         var gf = ReadGameFilter();
-        return BatStrategyParser.ParseFile(StrategyPath(strategy),
-            new BatStrategyParser.Variables(Root.TrimEnd('\\'), gf.EffectiveTcp, gf.EffectiveUdp));
+        var text = File.ReadAllText(StrategyPath(strategy), Encoding.UTF8);
+        var vars = new BatStrategyParser.Variables(Root.TrimEnd('\\'), gf.EffectiveTcp, gf.EffectiveUdp);
+        if (text.Contains("%YoutubeWS", StringComparison.OrdinalIgnoreCase)
+            && SafeFile.ReadLines(Path.Combine(Utils, "youtube_ws.enabled")) is { } modes)
+        {
+            var mode = modes.LastOrDefault(line => line.StartsWith("mode=", StringComparison.OrdinalIgnoreCase));
+            vars = vars with { YoutubeWsMode = mode?[5..] ?? "disabled" };
+        }
+        var command = BatStrategyParser.ParseCommand(text, vars);
+        if (!SafeFile.Exists(EnginePath(command.Executable)))
+            throw new FileNotFoundException($"Для стратегии «{strategy}» нужен bin\\{command.Executable}.");
+        return command;
     }
 
     // ---------- пользовательские списки (load_user_lists) ----------

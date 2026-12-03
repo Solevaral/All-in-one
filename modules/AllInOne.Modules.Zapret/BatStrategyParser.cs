@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace AllInOne.Modules.Zapret;
 
 /// <summary>
-/// Превращает стратегию general*.bat в аргументы winws.exe — то же, что делает service.bat
+/// Превращает стратегию general*.bat в команду запуска zapret — то же, что делает service.bat
 /// при установке службы, но без cmd: строки с «^» в конце склеиваются, «^!» становится «!»,
 /// переменные %BIN%, %LISTS%, %GameFilter…% раскрываются, кавычки снимаются.
 /// Запускать сами bat нельзя: они вызывают service.bat (проверка обновлений, pause при
@@ -16,27 +16,36 @@ public static partial class BatStrategyParser
     /// <summary>Порт-заглушка, как в service.bat: «выключенный» Game Filter не должен ловить ничего.</summary>
     public const string DisabledPort = "12";
 
-    public sealed record Variables(string Root, string GameFilterTcp, string GameFilterUdp)
+    public sealed record Variables(string Root, string GameFilterTcp, string GameFilterUdp, string YoutubeWsMode = "ws-disorder")
     {
         public string Bin => Path.Combine(Root, "bin") + "\\";
         public string Lists => Path.Combine(Root, "lists") + "\\";
+        public string Lua => Path.Combine(Root, "lua") + "\\";
     }
 
-    public static IReadOnlyList<string> ParseFile(string batPath, Variables vars) =>
-        Parse(File.ReadAllText(batPath, Encoding.UTF8), vars);
+    public sealed record Command(string Executable, IReadOnlyList<string> Arguments);
 
-    public static IReadOnlyList<string> Parse(string batText, Variables vars)
+    public static IReadOnlyList<string> ParseFile(string batPath, Variables vars) =>
+        ParseCommand(File.ReadAllText(batPath, Encoding.UTF8), vars).Arguments;
+
+    public static IReadOnlyList<string> Parse(string batText, Variables vars) =>
+        ParseCommand(batText, vars).Arguments;
+
+    public static Command ParseCommand(string batText, Variables vars)
     {
         var lines = batText.Replace("\r\n", "\n").Split('\n');
 
-        // Ищем строку запуска winws.exe и склеиваем её с продолжениями («^» в конце строки).
-        var start = Array.FindIndex(lines, l => l.Contains("winws.exe\"", StringComparison.OrdinalIgnoreCase));
-        if (start < 0) throw new FormatException("В файле стратегии нет запуска winws.exe.");
+        // Ищем строку запуска ядра и склеиваем её с продолжениями («^» в конце строки).
+        var start = Array.FindIndex(lines, l => LaunchLine().IsMatch(l));
+        if (start < 0) throw new FormatException("В файле стратегии нет запуска winws.exe или winws2.exe.");
+        var launch = LaunchLine().Match(lines[start]);
 
         var sb = new StringBuilder();
         for (var i = start; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd();
+            // service.bat reads with FOR /F, which skips blank lines inside the command.
+            if (line.Length == 0) continue;
             var continues = line.EndsWith('^') && !line.EndsWith("^^", StringComparison.Ordinal);
             if (continues) line = line[..^1];
             sb.Append(line).Append(' ');
@@ -44,25 +53,28 @@ public static partial class BatStrategyParser
         }
 
         var command = sb.ToString();
-        var at = command.IndexOf("winws.exe\"", StringComparison.OrdinalIgnoreCase);
-        var tail = command[(at + "winws.exe\"".Length)..];
+        var tail = command[launch.Length..];
 
         // Экранирование cmd: «^x» → «x» (в стратегиях встречается «^!»).
         tail = CaretEscape().Replace(tail, "$1");
         tail = Expand(tail, vars);
-        return Tokenize(tail);
+        return new Command(launch.Groups[1].Value.ToLowerInvariant(), Tokenize(tail));
     }
 
     private static string Expand(string text, Variables vars)
     {
+        var (wsOptions, wsProfile) = YoutubeWsArguments(vars);
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["BIN"] = vars.Bin,
             ["LISTS"] = vars.Lists,
+            ["LUA"] = vars.Lua,
             ["~dp0"] = vars.Root.TrimEnd('\\') + "\\",
             ["GameFilter"] = vars.GameFilterTcp != DisabledPort ? vars.GameFilterTcp : vars.GameFilterUdp,
             ["GameFilterTCP"] = vars.GameFilterTcp,
             ["GameFilterUDP"] = vars.GameFilterUdp,
+            ["YoutubeWSOptions"] = wsOptions,
+            ["YoutubeWSProfile"] = wsProfile,
         };
 
         return VariableRef().Replace(text, m =>
@@ -71,6 +83,29 @@ public static partial class BatStrategyParser
             if (map.TryGetValue(name, out var value)) return value;
             throw new FormatException($"Стратегия использует неизвестную переменную %{name}% — возможно, формат zapret изменился.");
         });
+    }
+
+    // Defaults and mode names match service.bat from zapret-discord-youtube 2.0.0.
+    private static (string Options, string Profile) YoutubeWsArguments(Variables vars)
+    {
+        var actions = vars.YoutubeWsMode.ToLowerInvariant() switch
+        {
+            "ws-disorder" => "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero",
+            "ws-disorder2" => "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero",
+            "ws-fake" => "--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5 "
+                + "--lua-desync=multidisorder:pos=1,midsld:ip_id=zero",
+            _ => "",
+        };
+        if (actions.Length == 0) return ("", "");
+
+        var options = $"--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@\"{vars.Lua}wssize-compensate.lua\" "
+            + $"--lua-init=@\"{vars.Lua}wssize-retry.lua\"";
+        if (vars.YoutubeWsMode.Equals("ws-fake", StringComparison.OrdinalIgnoreCase))
+            options += " --blob=gz:0x00000000";
+        var profile = "--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all "
+            + "--in-range=-s1 --lua-desync=wssize_first_retry --lua-desync=wssize_compensate --in-range=x "
+            + $"--lua-desync=wssize:wsize=1:scale=1 --payload=tls_client_hello {actions} --new";
+        return (options, profile);
     }
 
     /// <summary>Разбор командной строки по правилам Windows: пробелы делят аргументы, кавычки снимаются.</summary>
@@ -125,6 +160,9 @@ public static partial class BatStrategyParser
 
     [GeneratedRegex(@"\^(.)")]
     private static partial Regex CaretEscape();
+
+    [GeneratedRegex(@"^\s*@?start\b.*?(?:%BIN%|[\\/]|"")(winws2?\.exe)""", RegexOptions.IgnoreCase)]
+    private static partial Regex LaunchLine();
 
     [GeneratedRegex(@"%([~A-Za-z0-9_]+)%")]
     private static partial Regex VariableRef();
