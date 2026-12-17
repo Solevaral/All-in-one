@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <DefineConstants Condition="'$(AllInOneTest)' == 'true'">$(DefineConstants);AIO_TEST</DefineConstants>
     <UseWPF>true</UseWPF>
     <!-- WinForms нужен только ради NativeWindow и System.Drawing (иконка трея), как в magniF. -->
     <UseWindowsForms>true</UseWindowsForms>

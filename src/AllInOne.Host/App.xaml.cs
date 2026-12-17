@@ -14,11 +14,17 @@ namespace AllInOne.Host;
 
 public partial class App : Application, IHostUi
 {
+#if AIO_TEST
+    private const string InstanceSuffix = ".Test";
+    internal const string WindowTitle = "All in One TEST";
+#else
+    internal const string WindowTitle = "All in One";
 #if DEBUG
     // Отладочная сборка не мешает установленному All in One: свои имена мьютекса и сигналов.
     private const string InstanceSuffix = ".Dev";
 #else
     private const string InstanceSuffix = "";
+#endif
 #endif
     private const string SingleInstanceName = @"Local\AllInOne.SingleInstance" + InstanceSuffix;
     private const string ShowSignalName = @"Local\AllInOne.Show" + InstanceSuffix;

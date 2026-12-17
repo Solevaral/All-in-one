@@ -238,7 +238,7 @@ internal sealed class ZapretView : UserControl
     private bool _gamesRefreshed;
 
     /// <summary>
-    /// Карточка «Игры»: только включённые фиксы плашками; весь список — в окне выбора с поиском,
+    /// Карточка «Игры»: счётчик и краткий список включённых фиксов; весь список — в окне выбора с поиском,
     /// чтобы страница не росла вместе с набором игр. Фикс, прописанный вручную, тоже считается включённым.
     /// </summary>
     private void BuildGamesCore()
@@ -255,17 +255,24 @@ internal sealed class ZapretView : UserControl
             "Работа игры не гарантирована: блокировки различаются у провайдеров и меняются. " +
             "Рассчитано на стандартные настройки VPN-клиента: TryToCatchMe в режиме системного прокси, без TUN."));
 
-        if (enabled.Count == 0)
+        var summary = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        if (enabled.Count > 0)
         {
-            panel.Children.Add(UiKit.Hint("Фиксы не включены.").With(t => t.Margin = new Thickness(0, 8, 0, 0)));
+            var show = UiKit.Link("Все включённые", () => _ = ShowGamesDialogAsync(true));
+            DockPanel.SetDock(show, Dock.Right);
+            summary.Children.Add(show);
         }
-        else
+        var preview = string.Join(", ", enabled.Take(2).Select(g => g.Name));
+        if (enabled.Count > 2) preview += $"  +{enabled.Count - 2}";
+        summary.Children.Add(new TextBlock
         {
-            var chips = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            foreach (var game in enabled)
-                chips.Children.Add(GameChip(game, games.IsManual(now, game)));
-            panel.Children.Add(chips);
-        }
+            Text = $"Включено {enabled.Count} из {games.Games.Count}" + (preview.Length == 0 ? "" : $"   ·   {preview}"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0),
+            Foreground = UiKit.Brush("SubText"),
+        });
+        panel.Children.Add(summary);
 
         panel.Children.Add(UiKit.Buttons(
             UiKit.AccentButton("Выбрать игры…", () => _ = ShowGamesDialogAsync()),
@@ -283,31 +290,6 @@ internal sealed class ZapretView : UserControl
             _gamesRefreshed = true;
             _ = RefreshGamesAsync();
         }
-    }
-
-    /// <summary>Плашка включённой игры с кнопкой выключения.</summary>
-    private FrameworkElement GameChip(GameFix game, bool manual)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(new TextBlock { Text = game.Name, VerticalAlignment = VerticalAlignment.Center, Foreground = UiKit.Brush("Text") });
-        if (manual)
-            row.Children.Add(new TextBlock { Text = " · вручную", VerticalAlignment = VerticalAlignment.Center, Foreground = UiKit.Brush("SubText") });
-        row.Children.Add(HelpButton(game));
-        var remove = UiKit.Link("✕", () => _ = SetGameAsync(game, false));
-        remove.Margin = new Thickness(8, 0, 0, 0);
-        remove.ToolTip = "Выключить фикс";
-        row.Children.Add(remove);
-        return new Border
-        {
-            Background = UiKit.Brush("Control"),
-            BorderBrush = UiKit.Brush("ControlStroke"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(10, 4, 8, 4),
-            Margin = new Thickness(0, 0, 8, 8),
-            Child = row,
-            ToolTip = game.Note,
-        };
     }
 
     /// <summary>Кружок «?»: что включает фикс и что сделать самому.</summary>
@@ -381,47 +363,91 @@ internal sealed class ZapretView : UserControl
     }
 
     /// <summary>Окно выбора: поиск и переключатель у каждой игры; изменения применяются сразу.</summary>
-    private async Task ShowGamesDialogAsync()
+    private async Task ShowGamesDialogAsync(bool onlyEnabled = false)
     {
         var games = _module.Games;
-        var search = new TextBox { Margin = new Thickness(0, 12, 0, 8) };
+        var search = new TextBox { Margin = new Thickness(0, 10, 0, 6), MaxLength = 200 };
         var list = new StackPanel();
-        var scroll = new ScrollViewer { Content = list, MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var scroll = new ScrollViewer
+        {
+            Content = list, Height = Math.Clamp(SystemParameters.WorkArea.Height - 320, 100, 240),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        var counter = UiKit.Hint("");
+        counter.VerticalAlignment = VerticalAlignment.Center;
+        var active = new CheckBox { Content = "Только включённые", IsChecked = onlyEnabled,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = UiKit.Brush("Text") };
+        var page = 0;
+        var previous = new Button { Content = "‹", ToolTip = "Предыдущая страница", MinWidth = 34 };
+        var next = new Button { Content = "›", ToolTip = "Следующая страница", MinWidth = 34 };
+        previous.Click += (_, _) => { page--; Fill(); };
+        next.Click += (_, _) => { page++; Fill(); };
+        var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var arrows = new StackPanel { Orientation = Orientation.Horizontal };
+        arrows.Children.Add(previous);
+        arrows.Children.Add(next);
+        DockPanel.SetDock(arrows, Dock.Right);
+        bar.Children.Add(arrows);
+        DockPanel.SetDock(active, Dock.Left);
+        bar.Children.Add(active);
+        counter.HorizontalAlignment = HorizontalAlignment.Center;
+        bar.Children.Add(counter);
 
         void Fill()
         {
             list.Children.Clear();
+            scroll.ScrollToTop();
             ZapretGames.Snapshot now;
-            try
-            {
-                now = ZapretGames.Read(_module.Files);
-            }
+            try { now = ZapretGames.Read(_module.Files); }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
             {
                 list.Children.Add(UiKit.Text(ex.Message).With(t => t.Foreground = UiKit.Brush("Bad")));
+                previous.IsEnabled = next.IsEnabled = false;
+                counter.Text = "";
                 return;
             }
             var needle = search.Text.Trim();
             var shown = games.Games
-                .Where(g => needle.Length == 0 || g.Name.Contains(needle, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(g => games.IsOn(now, g))
-                .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Where(g => g.Name.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                .Where(g => active.IsChecked != true || games.IsOn(now, g))
+                .OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
-            foreach (var game in shown)
+            var range = GamePage.Range(shown.Count, page);
+            page = range.Page;
+            previous.IsEnabled = range.Start > 0;
+            next.IsEnabled = range.End < shown.Count;
+            counter.Text = shown.Count == 0 ? "0 игр" : $"{range.Start + 1}–{range.End} из {shown.Count}";
+            foreach (var game in shown.Skip(range.Start).Take(range.End - range.Start))
             {
-                var hint = games.IsManual(now, game) ? $"{game.Note} Прописано вручную.".Trim() : game.Note;
-                list.Children.Add(UiKit.Toggle(game.Name, games.IsOn(now, game), on => _ = ToggleInDialogAsync(game, on, Fill), hint));
+                var manual = games.IsManual(now, game) ? " · вручную" : "";
+                var row = new DockPanel { ToolTip = game.Note, Margin = new Thickness(0, 2, 0, 2) };
+                var help = HelpButton(game);
+                DockPanel.SetDock(help, Dock.Right);
+                row.Children.Add(help);
+                var toggle = (CheckBox)UiKit.Toggle(game.Name + manual, games.IsOn(now, game),
+                    on => _ = ToggleInDialogAsync(game, on, Fill));
+                if (toggle.Content is TextBlock title)
+                {
+                    title.TextWrapping = TextWrapping.NoWrap;
+                    title.TextTrimming = TextTrimming.CharacterEllipsis;
+                    title.ToolTip = game.Name + manual + Environment.NewLine + game.Note;
+                }
+                row.Children.Add(toggle);
+                list.Children.Add(row);
             }
-            if (shown.Count == 0) list.Children.Add(UiKit.Hint("Ничего не найдено."));
+            if (shown.Count == 0) list.Children.Add(UiKit.Hint("Ничего не найдено. Измените поиск или фильтр."));
         }
 
-        search.TextChanged += (_, _) => Fill();
+        search.TextChanged += (_, _) => { page = 0; Fill(); };
+        active.Click += (_, _) => { page = 0; Fill(); };
+        search.Loaded += (_, _) => search.Focus();
         Fill();
-
         var extra = new StackPanel();
         extra.Children.Add(search);
+        extra.Children.Add(bar);
         extra.Children.Add(scroll);
-        await Dialog.ShowAsync("Игры", "Поиск по названию. Фикс включается и выключается сразу.", extra, "Готово");
+        await Dialog.ShowAsync("Игры", "Поиск по названию. Изменения применяются сразу. Справка — «?».", extra, "Готово");
     }
 
     private async Task ToggleInDialogAsync(GameFix game, bool on, Action refill)
@@ -707,5 +733,16 @@ internal sealed class ZapretView : UserControl
                 WorkingDirectory = _module.Files.Root,
             });
         });
+    }
+}
+
+
+internal static class GamePage
+{
+    internal static (int Page, int Start, int End) Range(int count, int page)
+    {
+        const int size = 6;
+        page = Math.Clamp(page, 0, Math.Max(0, (count - 1) / size));
+        return (page, page * size, Math.Min(count, (page + 1) * size));
     }
 }
