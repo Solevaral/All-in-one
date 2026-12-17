@@ -251,7 +251,7 @@ internal sealed class ZapretView : UserControl
         var panel = new StackPanel();
         panel.Children.Add(UiKit.Section("Игры"));
         panel.Children.Add(UiKit.Hint(
-            "Фикс выставляет Game Filter и IPSet и дописывает строки в «Мои списки»; снятие убирает только добавленное им. " +
+            "Фикс выставляет Game Filter и IPSet и добавляет адреса в IPSet и «Мои списки». При отключении удаляются только добавленные фиксом строки. " +
             "Работа игры не гарантирована: блокировки различаются у провайдеров и меняются. " +
             "Рассчитано на стандартные настройки VPN-клиента: TryToCatchMe в режиме системного прокси, без TUN."));
 
@@ -531,6 +531,8 @@ internal sealed class ZapretView : UserControl
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("AllInOne");
             await files.UpdateIpsetAsync(http, CancellationToken.None);
+            _module.Games.OnIpsetUpdated(files);
+            BuildGames();
             Changed();
             BuildIpset();
         }, "Список не обновлён"), tooltip: "Список из репозитория Flowseal, режим «По списку».")));

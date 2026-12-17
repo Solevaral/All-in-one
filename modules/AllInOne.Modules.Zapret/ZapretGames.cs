@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using AllInOne.Core;
@@ -31,15 +32,18 @@ public sealed class GameFix
 
     public List<string> IpsetExclude { get; set; } = [];
 
+    public List<string> IpsetAll { get; set; } = [];
+
     internal IEnumerable<(string File, string Line)> Lines =>
         ListGeneral.Select(l => (ZapretGames.ListGeneralFile, l))
             .Concat(ListExclude.Select(l => (ZapretGames.ListExcludeFile, l)))
-            .Concat(IpsetExclude.Select(l => (ZapretGames.IpsetExcludeFile, l)));
+            .Concat(IpsetExclude.Select(l => (ZapretGames.IpsetExcludeFile, l)))
+            .Concat(IpsetAll.Select(l => (ZapretGames.IpsetAllFile, l)));
 }
 
 public sealed class GameFixCatalog
 {
-    public const int CurrentSchema = 1;
+    public const int CurrentSchema = 2;
 
     public int Schema { get; set; } = CurrentSchema;
 
@@ -67,18 +71,19 @@ public sealed class GameFixState
 
 /// <summary>
 /// Фиксы для игр. Набор встроен в All in One и обновляется из репозитория каталога
-/// (zapret-games.json в All-in-one-modules): новая игра добавляется без выпуска All in One.
+/// (zapret-games-v2.json в All-in-one-modules): новая игра добавляется без выпуска All in One.
 /// </summary>
 internal sealed class ZapretGames(string dataDir)
 {
+    public const string IpsetAllFile = "ipset-all.txt";
     public const string ListGeneralFile = "list-general-user.txt";
     public const string ListExcludeFile = "list-exclude-user.txt";
     public const string IpsetExcludeFile = "ipset-exclude-user.txt";
 
-    public const string RemoteUrl = "https://raw.githubusercontent.com/Solevaral/All-in-one-modules/main/zapret-games.json";
+    public const string RemoteUrl = "https://raw.githubusercontent.com/Solevaral/All-in-one-modules/main/zapret-games-v2.json";
     private static readonly TimeSpan MaxAge = TimeSpan.FromHours(6);
 
-    private string CachePath => Path.Combine(dataDir, "games.cache.json");
+    private string CachePath => Path.Combine(dataDir, "games.v2.cache.json");
     private string StatePath => Path.Combine(dataDir, "games.json");
 
     public GameFixState State { get; private set; } = new();
@@ -141,6 +146,7 @@ internal sealed class ZapretGames(string dataDir)
             sets.Add("IPSet — " + (ipset == "any" ? "«Все адреса»" : "«По списку»"));
         if (game.ListGeneral.Count > 0) sets.Add("в обход: " + string.Join(", ", game.ListGeneral));
         if (game.ListExclude.Count > 0) sets.Add("исключения доменов: " + string.Join(", ", game.ListExclude));
+        if (game.IpsetAll.Count > 0) sets.Add("в список IPSet: " + string.Join(", ", game.IpsetAll));
         if (game.IpsetExclude.Count > 0) sets.Add("исключения IP: " + string.Join(", ", game.IpsetExclude));
         if (sets.Count > 0) parts.Add("Фикс выставляет:\n• " + string.Join("\n• ", sets));
 
@@ -154,7 +160,7 @@ internal sealed class ZapretGames(string dataDir)
         try
         {
             var catalog = JsonSerializer.Deserialize<GameFixCatalog>(json, Json.Options);
-            if (catalog is null || catalog.Schema != GameFixCatalog.CurrentSchema) return null;
+            if (catalog?.Games is null || catalog.Schema != GameFixCatalog.CurrentSchema) return null;
             catalog.Games = catalog.Games.Where(Valid).ToList();
             return catalog;
         }
@@ -166,11 +172,22 @@ internal sealed class ZapretGames(string dataDir)
 
     /// <summary>Строка списка — домен или адрес без пробелов; режимы — из известных значений.</summary>
     private static bool Valid(GameFix g) =>
-        g.Id.Length > 0 && g.Name.Length > 0
+        g?.Id is { Length: > 0 } && g.Name is { Length: > 0 }
+        && g.ListGeneral is not null && g.ListExclude is not null && g.IpsetExclude is not null
+        && g.IpsetAll is not null && g.IpsetAll.All(ValidNetwork)
+        && (g.IpsetAll.Count == 0 || g.Ipset == "loaded")
         && g.GameFilter is null or "all" or "tcp" or "udp"
         && g.Ipset is null or "any" or "loaded"
-        && g.Lines.All(l => l.Line.Length is > 0 and < 256 && !l.Line.Any(char.IsWhiteSpace))
+        && g.Lines.All(l => l.Line is { Length: > 0 and < 256 } && !l.Line.Any(char.IsWhiteSpace))
         && (g.Help?.Length ?? 0) < 2000 && (g.Note?.Length ?? 0) < 500;
+
+    private static bool ValidNetwork(string line)
+    {
+        if (string.IsNullOrEmpty(line) || line.Contains('%') || line.Contains("203.0.113.113/32")) return false;
+        return line.Contains('/')
+            ? IPNetwork.TryParse(line, out var network) && network.ToString().Equals(line, StringComparison.OrdinalIgnoreCase)
+            : IPAddress.TryParse(line, out var address) && address.ToString().Equals(line, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string ReadBuiltin()
     {
@@ -230,6 +247,7 @@ internal sealed class ZapretGames(string dataDir)
             lines[file] = files.ReadUserList(file).Replace("\r\n", "\n").Split('\n')
                 .Select(l => l.Trim()).Where(l => l.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
+        lines[IpsetAllFile] = files.ReadIpsetList().Select(l => l.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return new Snapshot(lines, files.ReadGameFilter().Mode, files.ReadIpsetMode());
     }
 
@@ -291,7 +309,51 @@ internal sealed class ZapretGames(string dataDir)
         var games = Games.Where(g => State.Enabled.Contains(g.Id)).ToList();
         ApplyLines(files, games);
         ApplyGameFilter(files, games);
+        // До переключения режимов список может лежать как в основном файле, так и в .backup.
+        // Добавляем адреса заранее, чтобы режим Loaded работал и без скачанного списка.
+        if (games.Any(g => g.IpsetAll.Count > 0)) SyncIpset(files, games);
         ApplyIpset(files, games);
+        if (!games.Any(g => g.IpsetAll.Count > 0)) SyncIpset(files, games);
+    }
+
+    // После обновления адреса из самого Flowseal больше не принадлежат фиксу.
+    public void OnIpsetUpdated(ZapretFiles files)
+    {
+        State.Added.Remove(IpsetAllFile);
+        var games = Games.Where(g => State.Enabled.Contains(g.Id)).ToList();
+        try
+        {
+            SyncIpset(files, games);
+            if (games.Any(g => g.Ipset == "any")) files.SetIpsetMode(IpsetMode.Any);
+        }
+        finally { SaveState(); }
+    }
+
+    private void SyncIpset(ZapretFiles files, List<GameFix> games)
+    {
+        var required = games.SelectMany(g => g.IpsetAll).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var owned = State.Added.GetValueOrDefault(IpsetAllFile) ?? [];
+        if (required.Count == 0 && owned.Count == 0) return;
+
+        var lines = files.ReadIpsetList().ToList();
+        var keep = new List<string>();
+        var changed = false;
+        foreach (var line in owned)
+        {
+            if (required.Contains(line)) { keep.Add(line); continue; }
+            int index = lines.FindLastIndex(l => l.Equals(line, StringComparison.OrdinalIgnoreCase));
+            if (index >= 0) { lines.RemoveAt(index); changed = true; }
+        }
+        var present = lines.Select(l => l.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in required)
+        {
+            if (!present.Add(line)) continue;
+            lines.Add(line);
+            if (!keep.Contains(line, StringComparer.OrdinalIgnoreCase)) keep.Add(line);
+            changed = true;
+        }
+        if (changed) files.WriteIpsetList(lines);
+        State.Added[IpsetAllFile] = keep;
     }
 
     private void ApplyLines(ZapretFiles files, List<GameFix> games)
@@ -337,8 +399,9 @@ internal sealed class ZapretGames(string dataDir)
         }
 
         State.PreviousGameFilter ??= current.Mode;
-        tcp |= current.Mode is GameFilterMode.All or GameFilterMode.Tcp;
-        udp |= current.Mode is GameFilterMode.All or GameFilterMode.Udp;
+        var baseline = current.Mode == State.AppliedGameFilter ? State.PreviousGameFilter.Value : current.Mode;
+        tcp |= baseline is GameFilterMode.All or GameFilterMode.Tcp;
+        udp |= baseline is GameFilterMode.All or GameFilterMode.Udp;
         var mode = tcp && udp ? GameFilterMode.All : tcp ? GameFilterMode.Tcp : GameFilterMode.Udp;
         if (mode != current.Mode) files.WriteGameFilter(current with { Mode = mode });
         State.AppliedGameFilter = mode;
@@ -364,8 +427,9 @@ internal sealed class ZapretGames(string dataDir)
         }
 
         State.PreviousIpset ??= current;
-        // «Все адреса» шире «По списку»: если уже стоит «Все адреса», не сужаем.
-        var target = current == IpsetMode.Any ? IpsetMode.Any : required.Value;
+        // После снятия второго фикса с Any возвращаемся к списку, сохраняя исходный выбор пользователя.
+        var baseline = current == State.AppliedIpset ? State.PreviousIpset.Value : current;
+        var target = baseline == IpsetMode.Any ? IpsetMode.Any : required.Value;
         if (target != current) files.SetIpsetMode(target);
         State.AppliedIpset = target;
     }

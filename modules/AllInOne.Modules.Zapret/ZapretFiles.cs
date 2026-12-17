@@ -214,6 +214,19 @@ public sealed partial class ZapretFiles(string root)
         return lines.Any(l => l.Contains(IpsetDummy, StringComparison.Ordinal)) ? IpsetMode.None : IpsetMode.Loaded;
     }
 
+    // В режимах None и Any основной файл — маркер режима. Меняем только сохранённый список.
+    private string StoredIpset => ReadIpsetMode() == IpsetMode.Loaded ? IpsetFile : IpsetBackup;
+
+    internal string[] ReadIpsetList() => SafeFile.ReadLines(StoredIpset) ?? [];
+
+    internal void WriteIpsetList(List<string> lines)
+    {
+        string path = StoredIpset;
+        if (lines.Count > 0) SafeFile.WriteText(path, string.Join("\r\n", lines) + "\r\n");
+        else if (path == IpsetBackup) File.Delete(path);
+        else SafeFile.WriteText(path, IpsetDummy + "\r\n");
+    }
+
     public bool HasIpsetBackup => SafeFile.Exists(IpsetBackup);
 
     /// <summary>Переключение режима с теми же файлами, что у service.bat (загруженный список хранится в .backup).</summary>

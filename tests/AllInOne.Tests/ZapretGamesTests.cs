@@ -83,12 +83,12 @@ public sealed class ZapretGamesTests : IDisposable
     }
 
     [Theory]
-    [InlineData("""{"schema":1,"games":[{"id":"x","name":"X","gameFilter":"bogus"}]}""")]
-    [InlineData("""{"schema":1,"games":[{"id":"x","name":"X","listGeneral":["a b"]}]}""")]
+    [InlineData("""{"schema":2,"games":[{"id":"x","name":"X","gameFilter":"bogus"}]}""")]
+    [InlineData("""{"schema":2,"games":[{"id":"x","name":"X","listGeneral":["a b"]}]}""")]
     public void RejectsInvalidEntries(string json) => Assert.Empty(ZapretGames.Parse(json)!.Games);
 
     [Fact]
-    public void RejectsUnknownSchema() => Assert.Null(ZapretGames.Parse("""{"schema":2,"games":[]}"""));
+    public void RejectsUnknownSchema() => Assert.Null(ZapretGames.Parse("""{"schema":3,"games":[]}"""));
 
     [Fact]
     public void ManualSetupIsDetectedAndRemovedOnRequest()
@@ -156,13 +156,90 @@ public sealed class ZapretGamesTests : IDisposable
         _files.EnsureUserLists();
         _games.Set(_files, "ubisoft", true);
         // Набор с GitHub без этой игры (только Elite).
-        File.WriteAllText(Path.Combine(_root, "data", "games.cache.json"),
-            """{"schema":1,"games":[{"id":"elite","name":"Elite Dangerous","gameFilter":"udp","ipset":"any"}]}""");
+        File.WriteAllText(Path.Combine(_root, "data", "games.v2.cache.json"),
+            """{"schema":2,"games":[{"id":"elite","name":"Elite Dangerous","gameFilter":"udp","ipset":"any"}]}""");
         Assert.DoesNotContain(_games.Games, g => g.Id == "ubisoft");
         Assert.True(_games.Prune(_files));
         Assert.Empty(_games.State.Enabled);
         Assert.DoesNotContain("ubisoft.com", Lines(ZapretGames.ListExcludeFile));
         Assert.Equal(GameFilterMode.Disabled, _files.ReadGameFilter().Mode);
         Assert.False(_games.Prune(_files));
+    }
+
+    private string All => Path.Combine(_files.Lists, "ipset-all.txt");
+    private const string First = "216.198.0.0/16";
+    private const string Second = "216.244.0.0/16";
+
+    [Fact]
+    public void ApexWorksWithoutBackupAndRestoresDisabledMode()
+    {
+        var apex = _games.Games.Single(g => g.Id == "apex");
+        Assert.Contains(First, ZapretGames.Describe(apex));
+        _games.Set(_files, "apex", true);
+        _games.Set(_files, "apex", true);
+        Assert.Equal(GameFilterMode.Udp, _files.ReadGameFilter().Mode);
+        Assert.Equal(IpsetMode.Loaded, _files.ReadIpsetMode());
+        Assert.Equal(new[] { First, Second }, File.ReadAllLines(All).OrderBy(l => l).ToArray());
+        Assert.Contains("ea.com", Lines(ZapretGames.ListExcludeFile));
+        Assert.True(ZapretGames.IsSatisfied(ZapretGames.Read(_files), apex));
+        _games.Set(_files, "apex", false);
+        Assert.Equal(IpsetMode.None, _files.ReadIpsetMode());
+        Assert.False(_files.HasIpsetBackup);
+        Assert.DoesNotContain("ea.com", Lines(ZapretGames.ListExcludeFile));
+    }
+
+    [Fact]
+    public void StoredAddressesSurviveRestartsAndOtherGames()
+    {
+        File.WriteAllLines(All + ".backup", new[] { "# custom", First, "192.0.2.1" });
+        _games.Set(_files, "apex", true);
+        _games.Set(_files, "ubisoft", true);
+        Assert.Equal(IpsetMode.Any, _files.ReadIpsetMode());
+        Assert.Empty(File.ReadAllText(All));
+        Assert.Contains(Second, File.ReadAllLines(All + ".backup"));
+        var again = new ZapretGames(Path.Combine(_root, "data"));
+        again.LoadState();
+        again.Set(_files, "ubisoft", false);
+        Assert.Equal(IpsetMode.Loaded, _files.ReadIpsetMode());
+        Assert.Equal(GameFilterMode.Udp, _files.ReadGameFilter().Mode);
+        again.Set(_files, "apex", false);
+        Assert.Equal(IpsetMode.None, _files.ReadIpsetMode());
+        Assert.Equal(new[] { "# custom", First, "192.0.2.1" }, File.ReadAllLines(All + ".backup"));
+    }
+
+    [Fact]
+    public void AnyKeepsEmptyMarkerAndCleansBackup()
+    {
+        _files.SetIpsetMode(IpsetMode.Any);
+        _games.Set(_files, "apex", true);
+        Assert.Empty(File.ReadAllText(All));
+        Assert.Contains(First, File.ReadAllLines(All + ".backup"));
+        _games.Set(_files, "apex", false);
+        Assert.Equal(IpsetMode.Any, _files.ReadIpsetMode());
+        Assert.False(_files.HasIpsetBackup);
+    }
+
+    [Fact]
+    public void RefreshReappliesOnlyMissingNetworks()
+    {
+        File.WriteAllText(All, "192.0.2.1\r\n");
+        _games.Set(_files, "apex", true);
+        File.WriteAllLines(All, new[] { First, "192.0.2.2" });
+        _games.OnIpsetUpdated(_files);
+        Assert.Contains(Second, File.ReadAllLines(All));
+        _games.Set(_files, "apex", false);
+        Assert.Equal(new[] { First, "192.0.2.2" }, File.ReadAllLines(All));
+    }
+
+    [Theory]
+    [InlineData("example.com")]
+    [InlineData("203.0.113.113/32")]
+    [InlineData("10.0.0.1/99")]
+    [InlineData("10.0.0.1/24")]
+    [InlineData("127.1")]
+    public void RejectsInvalidIpsetAll(string entry)
+    {
+        var json = $$"""{"schema":2,"games":[{"id":"x","name":"X","ipset":"loaded","ipsetAll":["{{entry}}"]}]}""";
+        Assert.Empty(ZapretGames.Parse(json)!.Games);
     }
 }
