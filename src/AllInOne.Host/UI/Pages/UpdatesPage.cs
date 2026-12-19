@@ -64,6 +64,12 @@ internal sealed class UpdatesPage : PageBase
         else if (Manager.HostUpdate is { } hu)
         {
             host.Children.Add(UiKit.Text($"Доступна версия {hu.Version}."));
+            if (hu.Release.Body is { Length: > 0 } body)
+            {
+                var changes = body.ReplaceLineEndings("\n").Split("\n---\n", 2)[0].Trim();
+                if (changes.Length > 0)
+                    host.Children.Add(UiKit.Text(changes.Replace("## ", "").Replace("\n- ", "\n• ")));
+            }
             host.Children.Add(UiKit.Buttons(
                 UiKit.AccentButton($"Обновить до {hu.Version}", () => _ = UpdateHostAsync(hu)),
                 UiKit.Link("Изменения", () => UiKit.OpenUrl(hu.Release.HtmlUrl ?? "https://github.com/" + HostUpdater.Repo + "/releases"))));

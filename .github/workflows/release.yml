@@ -15,12 +15,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Require release notes
+        shell: pwsh
+        run: |
+          $path = "docs/releases/$env:GITHUB_REF_NAME.md"
+          if (!(Test-Path -LiteralPath $path) -or [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $path -Raw))) {
+            throw "Добавьте описание изменений в $path"
+          }
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
 
       - name: Test
         run: dotnet test tests/AllInOne.Tests/AllInOne.Tests.csproj -c Release
+
+      - name: Window regression test
+        timeout-minutes: 5
+        run: |
+          dotnet build src/AllInOne.Host -c Debug -p:AllInOneTest=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet src/AllInOne.Host/bin/Debug/net9.0-windows/AllInOne.dll --test-window
 
       - name: Inno Setup
         shell: pwsh
@@ -56,9 +71,5 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: "All in One ${{ github.ref_name }}"
-          body: |
-            Установщик, один из двух:
-            - **AllInOne-…-setup-net9.exe** — нужен .NET 9 Desktop Runtime;
-            - **AllInOne-…-setup-standalone.exe** — .NET внутри.
-            Установленный All in One обновляется сам («Обновления» → «Обновить»), запущенные модули при этом не останавливаются.
+          body_path: docs/releases/${{ github.ref_name }}.md
           files: artifacts/AllInOne-*-setup-*.exe

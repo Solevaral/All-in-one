@@ -156,8 +156,11 @@ internal sealed class MainWindow : Window
 
     // ---------- окно ----------
 
+    internal bool IsClosing { get; private set; }
+
     protected override void OnClosing(CancelEventArgs e)
     {
+        IsClosing = true;
         base.OnClosing(e);
         if (Manager.Settings.CloseToTray && !e.Cancel && !App.Current.IsExiting)
         {
@@ -165,6 +168,8 @@ internal sealed class MainWindow : Window
             e.Cancel = true;
             Hide();
         }
+        // При настоящем закрытии блокируем показ до события Closed.
+        if (e.Cancel) IsClosing = false;
     }
 
     protected override void OnClosed(EventArgs e)

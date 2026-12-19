@@ -37,6 +37,7 @@ public partial class App : Application, IHostUi
     private EventWaitHandle? _stopAllSignal;
     private TrayIcon? _tray;
     private MainWindow? _window;
+    private bool _showingWindow;
     private bool _exiting;
 
     internal new static App Current => (App)Application.Current;
@@ -54,6 +55,13 @@ public partial class App : Application, IHostUi
     protected override async void OnStartup(StartupEventArgs e)
     {
         var args = e.Args.Select(a => a.ToLowerInvariant()).ToHashSet();
+#if DEBUG && AIO_TEST
+        if (args.Contains("--test-window"))
+        {
+            RunWindowTest();
+            return;
+        }
+#endif
 
         _mutex = new Mutex(initiallyOwned: true, SingleInstanceName, out var isFirstInstance);
         if (!isFirstInstance)
@@ -275,18 +283,31 @@ public partial class App : Application, IHostUi
 
     internal void ShowMainWindow()
     {
-        if (_exiting) return;
-        if (_window is null)
+        // WPF обрабатывает сообщения даже внутри конструктора и Show().
+        // Повторный запрос из трея не должен создать второй HWND.
+        if (_exiting || _showingWindow || _window is { IsClosing: true }) return;
+        _showingWindow = true;
+        try
         {
-            _window = new MainWindow();
-            _window.Closed += (_, _) => _window = null;
-            MainWindow = _window;
-            _window.Show();
-        }
+            if (_window is null)
+            {
+                var created = new MainWindow();
+                created.Closed += (_, _) =>
+                {
+                    if (ReferenceEquals(_window, created)) _window = null;
+                };
+                MainWindow = _window = created;
+            }
 
-        if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
-        _window.Show();
-        _window.Activate();
+            var window = _window;
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            if (!window.IsVisible) window.Show();
+            if (window.IsVisible) window.Activate();
+        }
+        finally
+        {
+            _showingWindow = false;
+        }
     }
 
     internal void ShowModule(string id)
