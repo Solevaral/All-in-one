@@ -15,12 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Require release notes
+      - name: Require English release notes
         shell: pwsh
         run: |
           $path = "docs/releases/$env:GITHUB_REF_NAME.md"
-          if (!(Test-Path -LiteralPath $path) -or [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $path -Raw))) {
-            throw "Добавьте описание изменений в $path"
+          $notes = Get-Content -LiteralPath $path -Raw -ErrorAction Stop
+          if ($notes -notmatch "(?m)^## (Fixes|What's new|Changes|Improvements|Security)\r?\n(?:\r?\n)*- [^\r\n]*[a-z]" -or $notes -match '\p{IsCyrillic}') {
+            throw "Write the release notes in English in $path. Include a bullet list under an English heading such as '## Fixes' or '## Changes'."
           }
 
       - uses: actions/setup-dotnet@v4
