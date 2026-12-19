@@ -4,6 +4,8 @@ using AllInOne.Core;
 using AllInOne.Core.Processes;
 using Microsoft.Win32;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.Zapret;
 
 public enum CheckLevel
@@ -33,30 +35,30 @@ internal static class ZapretDiagnostics
             try { await check(); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                checks.Add(new(title, CheckLevel.Info, "Не проверено: " + ex.Message));
+                checks.Add(new(title, CheckLevel.Info, Tr("Не проверено: ") + ex.Message));
             }
         }
 
-        await Run("Служба Base Filtering Engine", async () =>
+        await Run(Tr("Служба Base Filtering Engine"), async () =>
         {
             var bfe = await ServiceUtil.QueryAsync("BFE", ct);
             checks.Add(bfe == ServiceState.Running
-                ? new("Служба Base Filtering Engine", CheckLevel.Ok, "Работает.")
-                : new("Служба Base Filtering Engine", CheckLevel.Problem, "Не запущена, WinDivert без неё не работает.",
-                    "Запустить", () => ServiceUtil.StartAsync("BFE")));
+                ? new(Tr("Служба Base Filtering Engine"), CheckLevel.Ok, Tr("Работает."))
+                : new(Tr("Служба Base Filtering Engine"), CheckLevel.Problem, Tr("Не запущена, WinDivert без неё не работает."),
+                    Tr("Запустить"), () => ServiceUtil.StartAsync("BFE")));
         });
 
-        await Run("Системный прокси", () =>
+        await Run(Tr("Системный прокси"), () =>
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
             if (key?.GetValue("ProxyEnable") is int enabled && enabled != 0)
             {
                 var server = key.GetValue("ProxyServer") as string ?? "?";
-                checks.Add(new("Системный прокси", CheckLevel.Info, $"Включён: {server}. Прокси не VPN-клиента может мешать zapret."));
+                checks.Add(new(Tr("Системный прокси"), CheckLevel.Info, Fmt($"Включён: {server}. Прокси не VPN-клиента может мешать zapret.")));
             }
             else
             {
-                checks.Add(new("Системный прокси", CheckLevel.Ok, "Выключен."));
+                checks.Add(new(Tr("Системный прокси"), CheckLevel.Ok, Tr("Выключен.")));
             }
             return Task.CompletedTask;
         });
@@ -67,37 +69,37 @@ internal static class ZapretDiagnostics
             var tsLine = show.Output.Split('\n').FirstOrDefault(l => l.Contains("timestamps", StringComparison.OrdinalIgnoreCase) || l.Contains("метки времени", StringComparison.OrdinalIgnoreCase));
             var tsOn = tsLine is not null && (tsLine.Contains("enabled", StringComparison.OrdinalIgnoreCase) || tsLine.Contains("включ", StringComparison.OrdinalIgnoreCase));
             checks.Add(tsOn
-                ? new("TCP timestamps", CheckLevel.Ok, "Включены.")
-                : new("TCP timestamps", CheckLevel.Warning, "Выключены, стратегии с fooling=ts не работают.",
-                    "Включить", async () => await ZapretModule.EnableTcpTimestampsAsync(CancellationToken.None)));
+                ? new("TCP timestamps", CheckLevel.Ok, Tr("Включены."))
+                : new("TCP timestamps", CheckLevel.Warning, Tr("Выключены, стратегии с fooling=ts не работают."),
+                    Tr("Включить"), async () => await ZapretModule.EnableTcpTimestampsAsync(CancellationToken.None)));
         });
 
-        await Run("Драйвер WinDivert64.sys", () =>
+        await Run(Tr("Драйвер WinDivert64.sys"), () =>
         {
             checks.Add(File.Exists(Path.Combine(files.Bin, "WinDivert64.sys"))
-                ? new("Драйвер WinDivert64.sys", CheckLevel.Ok, "Файл на месте.")
-                : new("Драйвер WinDivert64.sys", CheckLevel.Problem, "Файла нет: удалён антивирусом. Нужны исключение для папки модуля и переустановка модуля."));
+                ? new(Tr("Драйвер WinDivert64.sys"), CheckLevel.Ok, Tr("Файл на месте."))
+                : new(Tr("Драйвер WinDivert64.sys"), CheckLevel.Problem, Tr("Файла нет: удалён антивирусом. Нужны исключение для папки модуля и переустановка модуля.")));
             return Task.CompletedTask;
         });
 
-        await Run("Путь установки", () =>
+        await Run(Tr("Путь установки"), () =>
         {
             var pathProblems = AppPaths.CheckRootPath();
             checks.Add(pathProblems.Count == 0
-                ? new("Путь установки", CheckLevel.Ok, files.Root)
-                : new("Путь установки", CheckLevel.Problem, string.Join(" ", pathProblems)));
+                ? new(Tr("Путь установки"), CheckLevel.Ok, files.Root)
+                : new(Tr("Путь установки"), CheckLevel.Problem, string.Join(" ", pathProblems)));
             return Task.CompletedTask;
         });
 
-        await Run("Конфликтующие службы", async () =>
+        await Run(Tr("Конфликтующие службы"), async () =>
         {
             var services = await ListServicesAsync(ct);
             foreach (var name in ConflictServices)
             {
                 if (!services.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
                 var captured = name;
-                checks.Add(new($"Служба {name}", CheckLevel.Problem, "Другой обход блокировок, конфликтует с zapret.",
-                    "Удалить службу", async () =>
+                checks.Add(new(Fmt($"Служба {name}"), CheckLevel.Problem, Tr("Другой обход блокировок, конфликтует с zapret."),
+                    Tr("Удалить службу"), async () =>
                     {
                         await ServiceUtil.StopAndWaitAsync(captured, TimeSpan.FromSeconds(10));
                         await ServiceUtil.DeleteAsync(captured);
@@ -113,24 +115,24 @@ internal static class ZapretDiagnostics
                      })
             {
                 if (services.Any(s => Regex.IsMatch(s.Name + " " + s.Display, pattern, RegexOptions.IgnoreCase)))
-                    checks.Add(new(title, CheckLevel.Warning, "Мешает zapret. При неработающем обходе — отключить службу."));
+                    checks.Add(new(title, CheckLevel.Warning, Tr("Мешает zapret. При неработающем обходе — отключить службу.")));
             }
 
             var vpn = services.Where(s => s.Name.Contains("VPN", StringComparison.OrdinalIgnoreCase) || s.Display.Contains("VPN", StringComparison.OrdinalIgnoreCase)).ToList();
             if (vpn.Count > 0)
-                checks.Add(new("VPN-службы", CheckLevel.Info, string.Join(", ", vpn.Select(v => v.Display)) + ". VPN может мешать zapret."));
+                checks.Add(new(Tr("VPN-службы"), CheckLevel.Info, string.Join(", ", vpn.Select(v => v.Display)) + Tr(". VPN может мешать zapret.")));
         });
 
         await Run("Adguard", () =>
         {
             var adguard = ProcessUtil.Find("AdguardSvc.exe");
             if (adguard.Count > 0)
-                checks.Add(new("Adguard", CheckLevel.Warning, "Adguard мешает работе Discord с zapret."));
+                checks.Add(new("Adguard", CheckLevel.Warning, Tr("Adguard мешает работе Discord с zapret.")));
             foreach (var p in adguard) p.Dispose();
             return Task.CompletedTask;
         });
 
-        await Run("Драйвер WinDivert", async () =>
+        await Run(Tr("Драйвер WinDivert"), async () =>
         {
             // WinDivert загружен, а winws нет — драйвер держит другая программа или он завис (часто после GoodbyeDPI).
             var winws = ZapretFiles.EngineNames.SelectMany(name => ProcessUtil.Find(name)).ToList();
@@ -141,21 +143,21 @@ internal static class ZapretDiagnostics
                 var state = await ServiceUtil.QueryAsync(driver, ct);
                 if (state is ServiceState.Running or ServiceState.StopPending && !anyWinws)
                 {
-                    checks.Add(new($"Драйвер {driver}", CheckLevel.Warning, "Загружен без winws: его держит другая программа или он завис.",
-                        "Выгрузить драйвер", () => ZapretModule.RemoveDriverAsync(CancellationToken.None)));
+                    checks.Add(new(Fmt($"Драйвер {driver}"), CheckLevel.Warning, Tr("Загружен без winws: его держит другая программа или он завис."),
+                        Tr("Выгрузить драйвер"), () => ZapretModule.RemoveDriverAsync(CancellationToken.None)));
                 }
             }
         });
 
-        await Run("Защищённый DNS (DoH)", () =>
+        await Run(Tr("Защищённый DNS (DoH)"), () =>
         {
             checks.Add(HasDoh()
-                ? new("Защищённый DNS (DoH)", CheckLevel.Ok, "Включён.")
-                : new("Защищённый DNS (DoH)", CheckLevel.Info, "Не включён. Без DoH часть сайтов не открывается: параметры сети Windows или браузер."));
+                ? new(Tr("Защищённый DNS (DoH)"), CheckLevel.Ok, Tr("Включён."))
+                : new(Tr("Защищённый DNS (DoH)"), CheckLevel.Info, Tr("Не включён. Без DoH часть сайтов не открывается: параметры сети Windows или браузер.")));
             return Task.CompletedTask;
         });
 
-        await Run("Файл hosts", () =>
+        await Run(Tr("Файл hosts"), () =>
         {
             var hosts = Path.Combine(Environment.SystemDirectory, "drivers", "etc", "hosts");
             if (!File.Exists(hosts)) return Task.CompletedTask;
@@ -169,12 +171,12 @@ internal static class ZapretDiagnostics
             }
             catch (UnauthorizedAccessException)
             {
-                checks.Add(new("Файл hosts", CheckLevel.Info, "Нет доступа на чтение (защищён антивирусом)."));
+                checks.Add(new(Tr("Файл hosts"), CheckLevel.Info, Tr("Нет доступа на чтение (защищён антивирусом).")));
                 return Task.CompletedTask;
             }
             if (text.Contains("youtube", StringComparison.OrdinalIgnoreCase))
-                checks.Add(new("Файл hosts", CheckLevel.Warning, "Есть записи про youtube, они мешают обходу.",
-                    "Открыть hosts", () => { UiOpen(hosts); return Task.CompletedTask; }));
+                checks.Add(new(Tr("Файл hosts"), CheckLevel.Warning, Tr("Есть записи про youtube, они мешают обходу."),
+                    Tr("Открыть hosts"), () => { UiOpen(hosts); return Task.CompletedTask; }));
             return Task.CompletedTask;
         });
 

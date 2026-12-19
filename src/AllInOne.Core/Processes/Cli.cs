@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core.Processes;
 
 /// <summary>Запуск консольных утилит Windows (sc, netsh, schtasks, reg) со сбором вывода.</summary>
@@ -64,7 +66,7 @@ public static class Cli
         catch (OperationCanceledException)
         {
             ProcessUtil.KillTree(p);
-            throw new TimeoutException($"{Path.GetFileName(psi.FileName)} не ответил вовремя");
+            throw new TimeoutException(Fmt($"{Path.GetFileName(psi.FileName)} не ответил вовремя"));
         }
 
         return new Result(p.ExitCode, await stdout, await stderr);

@@ -8,6 +8,8 @@ using AllInOne.Core.Modules;
 using AllInOne.Core.Processes;
 using AllInOne.Sdk;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.TgWsProxy;
 
 public sealed class TgWsProxyFactory : IModuleFactory
@@ -39,7 +41,7 @@ public sealed class TgWsProxyModule(ModuleContext context) : ModuleBase(context)
 
     public override IReadOnlyList<ModuleAction> Actions =>
         Status.State == ModuleState.Running && TryBuildLink() is { } link
-            ? [new ModuleAction("open", "Открыть в Telegram", () => { OpenLink(link); return Task.CompletedTask; })]
+            ? [new ModuleAction("open", Tr("Открыть в Telegram"), () => { OpenLink(link); return Task.CompletedTask; })]
             : [];
 
     // ---------- конфигурация ----------
@@ -109,12 +111,12 @@ public sealed class TgWsProxyModule(ModuleContext context) : ModuleBase(context)
         if (Status.State == ModuleState.Running) return;
 
         if (ProcessUtil.MutexExists(@"Local\TgWsProxy_SingleInstance") && FindProcesses().Count == 0)
-            throw new InvalidOperationException("TG WS Proxy запущен не из All in One. Закройте его через трей.");
+            throw new InvalidOperationException(Tr("TG WS Proxy запущен не из All in One. Закройте его через трей."));
 
         EnsureHostedConfig();
         var (_, port) = Endpoint();
         if (ProcessUtil.IsPortListening(port))
-            throw new InvalidOperationException($"Порт {port} занят другой программой.");
+            throw new InvalidOperationException(Fmt($"Порт {port} занят другой программой."));
 
         SetStatus(ModuleState.Starting, "Запуск…");
         _startedAt = DateTime.UtcNow;
@@ -143,7 +145,7 @@ public sealed class TgWsProxyModule(ModuleContext context) : ModuleBase(context)
             // PyInstaller onefile — два процесса (загрузчик и сама программа), завершаем дерево целиком.
             foreach (var p in processes) ProcessUtil.KillTree(p);
             if (!await ProcessUtil.WaitForExitAsync(processes, TimeSpan.FromSeconds(10), ct))
-                throw new InvalidOperationException("TG WS Proxy не завершился.");
+                throw new InvalidOperationException(Tr("TG WS Proxy не завершился."));
 
             var (_, port) = Endpoint();
             for (var i = 0; i < 20 && ProcessUtil.IsPortListening(port); i++) await Task.Delay(250, ct);
@@ -189,7 +191,7 @@ public sealed class TgWsProxyModule(ModuleContext context) : ModuleBase(context)
         if (listening)
         {
             var summary = $"{(host == "0.0.0.0" ? "0.0.0.0" : "127.0.0.1")}:{port}";
-            if (Stats is { } s) summary += $" · соединений {s.Active}, ↑{s.Up} ↓{s.Down}";
+            if (Stats is { } s) summary += Fmt($" · соединений {s.Active}, ↑{s.Up} ↓{s.Down}");
             SetStatus(ModuleState.Running, summary);
         }
         else if (crash is not null)
@@ -203,7 +205,7 @@ public sealed class TgWsProxyModule(ModuleContext context) : ModuleBase(context)
         }
         else
         {
-            SetStatus(ModuleState.Error, "Порт не слушается", $"Процесс работает, порт {port} закрыт. Подробности в логе.");
+            SetStatus(ModuleState.Error, "Порт не слушается", Fmt($"Процесс работает, порт {port} закрыт. Подробности в логе."));
         }
     }
 

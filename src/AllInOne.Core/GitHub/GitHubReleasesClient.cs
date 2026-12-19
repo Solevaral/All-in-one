@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core.GitHub;
 
 /// <summary>
@@ -117,7 +119,7 @@ public sealed class GitHubReleasesClient
         {
             using var response = await _noRedirect.GetAsync($"https://github.com/{repo}/releases/latest", HttpCompletionOption.ResponseHeadersRead, ct);
             if (response.StatusCode == HttpStatusCode.NotFound)
-                throw Remember(new GitHubException(GitHubErrorKind.NotFound, $"Не найдено на GitHub: {repo}. Репозиторий удалён, переименован или стал приватным."));
+                throw Remember(new GitHubException(GitHubErrorKind.NotFound, Fmt($"Не найдено на GitHub: {repo}. Репозиторий удалён, переименован или стал приватным.")));
             var location = response.Headers.Location?.ToString() ?? "";
             const string marker = "/releases/tag/";
             var i = location.IndexOf(marker, StringComparison.Ordinal);
@@ -177,7 +179,7 @@ public sealed class GitHubReleasesClient
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            throw Remember(Network(ex, "github.com", $"Не удалось скачать {asset.Name}"));
+            throw Remember(Network(ex, "github.com", Fmt($"Не удалось скачать {asset.Name}")));
         }
     }
 
@@ -190,7 +192,7 @@ public sealed class GitHubReleasesClient
         {
             if (!response.IsSuccessStatusCode)
                 throw Remember(response.StatusCode == HttpStatusCode.NotFound
-                    ? new GitHubException(GitHubErrorKind.AssetMissing, $"Файл {asset.Name} удалён из релиза на GitHub.")
+                    ? new GitHubException(GitHubErrorKind.AssetMissing, Fmt($"Файл {asset.Name} удалён из релиза на GitHub."))
                     : FromStatus(response.StatusCode, asset.BrowserDownloadUrl));
             var total = response.Content.Headers.ContentLength ?? asset.Size;
 
@@ -211,7 +213,7 @@ public sealed class GitHubReleasesClient
         if (asset.Size > 0 && length != asset.Size)
         {
             File.Delete(part);
-            throw new GitHubException(GitHubErrorKind.Corrupted, $"Файл {asset.Name} скачался не полностью: {length} байт вместо {asset.Size}.");
+            throw new GitHubException(GitHubErrorKind.Corrupted, Fmt($"Файл {asset.Name} скачался не полностью: {length} байт вместо {asset.Size}."));
         }
 
         if (asset.Sha256 is { } expected)
@@ -224,7 +226,7 @@ public sealed class GitHubReleasesClient
             if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
             {
                 File.Delete(part);
-                throw new GitHubException(GitHubErrorKind.Corrupted, $"Контрольная сумма {asset.Name} не совпала: файл повреждён или подменён.");
+                throw new GitHubException(GitHubErrorKind.Corrupted, Fmt($"Контрольная сумма {asset.Name} не совпала: файл повреждён или подменён."));
             }
         }
 
@@ -250,21 +252,21 @@ public sealed class GitHubReleasesClient
 
     private static GitHubException Network(Exception ex, string host, string? what = null)
     {
-        var reason = ex is TaskCanceledException ? "нет ответа" : (ex.InnerException?.Message ?? ex.Message);
-        var prefix = what is null ? $"Нет связи с {host}" : $"{what}: нет связи с {host}";
+        var reason = ex is TaskCanceledException ? Tr("нет ответа") : (ex.InnerException?.Message ?? ex.Message);
+        var prefix = what is null ? Fmt($"Нет связи с {host}") : Fmt($"{what}: нет связи с {host}");
         return new GitHubException(GitHubErrorKind.Network,
-            $"{prefix} ({reason}). Нет интернета, либо GitHub недоступен или заблокирован.");
+            Fmt($"{prefix} ({reason}). Нет интернета, либо GitHub недоступен или заблокирован."));
     }
 
     private static GitHubException FromStatus(HttpStatusCode status, string url) => status switch
     {
         HttpStatusCode.NotFound => new GitHubException(GitHubErrorKind.NotFound,
-            $"Не найдено на GitHub: {RepoOf(url)}. Репозиторий удалён, переименован или стал приватным."),
+            Fmt($"Не найдено на GitHub: {RepoOf(url)}. Репозиторий удалён, переименован или стал приватным.")),
         HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests => new GitHubException(GitHubErrorKind.RateLimit,
-            "GitHub ограничил число запросов (60 в час без входа). Повторите позже или скачайте другим способом."),
+            Tr("GitHub ограничил число запросов (60 в час без входа). Повторите позже или скачайте другим способом.")),
         HttpStatusCode.UnavailableForLegalReasons => new GitHubException(GitHubErrorKind.Blocked,
-            $"GitHub закрыл доступ к {RepoOf(url)}."),
-        _ => new GitHubException(GitHubErrorKind.Server, $"GitHub ответил ошибкой {(int)status}."),
+            Fmt($"GitHub закрыл доступ к {RepoOf(url)}.")),
+        _ => new GitHubException(GitHubErrorKind.Server, Fmt($"GitHub ответил ошибкой {(int)status}.")),
     };
 
     private static string RepoOf(string url)

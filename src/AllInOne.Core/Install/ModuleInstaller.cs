@@ -4,6 +4,8 @@ using AllInOne.Core.Modules;
 using AllInOne.Core.Processes;
 using AllInOne.Sdk;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core.Install;
 
 public sealed record InstallProgress(string Stage, double? Fraction = null);
@@ -29,14 +31,14 @@ public sealed class ModuleInstaller(GitHubReleasesClient github)
     {
         var source = manifest.Source;
         if (source is null || source.Type == "none" || source.Repo is null) return null;
-        if (source.Type != "github") throw new NotSupportedException($"Источник «{source.Type}» не поддерживается.");
+        if (source.Type != "github") throw new NotSupportedException(Fmt($"Источник «{source.Type}» не поддерживается."));
 
         var release = await github.GetLatestAsync(source.Repo, source.Prerelease, ct, [source.AssetArm64, source.AssetNet9, source.Asset])
-                      ?? throw new GitHubException(GitHubErrorKind.NoReleases, $"В {source.Repo} нет релизов.");
+                      ?? throw new GitHubException(GitHubErrorKind.NoReleases, Fmt($"В {source.Repo} нет релизов."));
 
         var asset = PickAsset(release, source)
                     ?? throw new GitHubException(GitHubErrorKind.AssetMissing,
-                        $"В релизе {release.TagName} репозитория {source.Repo} нет файла для этой системы ({source.Asset}).");
+                        Fmt($"В релизе {release.TagName} репозитория {source.Repo} нет файла для этой системы ({source.Asset})."));
         return new ReleaseChoice(release, asset);
     }
 
@@ -53,7 +55,7 @@ public sealed class ModuleInstaller(GitHubReleasesClient github)
         IProgress<InstallProgress>? progress, CancellationToken ct)
     {
         var manifest = catalogManifest.Clone();
-        if (manifest.Validate() is { } invalid) throw new InvalidDataException("Запись каталога: " + invalid + ".");
+        if (manifest.Validate() is { } invalid) throw new InvalidDataException(Tr("Запись каталога: ") + invalid + ".");
 
         // Встроенный модуль без программы: «установка» — это запись манифеста.
         if (manifest.Source is null || manifest.Source.Type == "none")
@@ -65,19 +67,19 @@ public sealed class ModuleInstaller(GitHubReleasesClient github)
             return;
         }
 
-        progress?.Report(new InstallProgress("Поиск последней версии…"));
-        var choice = await ResolveAsync(manifest, ct) ?? throw new InvalidOperationException("Не найден релиз.");
+        progress?.Report(new InstallProgress(Tr("Поиск последней версии…")));
+        var choice = await ResolveAsync(manifest, ct) ?? throw new InvalidOperationException(Tr("Не найден релиз."));
 
         var stagingRoot = Path.Combine(AppPaths.Staging, manifest.Id, choice.Version);
         TryDeleteDirectory(stagingRoot);
         try
         {
             var download = Path.Combine(stagingRoot, choice.Asset.Name);
-            progress?.Report(new InstallProgress($"Скачивание {choice.Asset.Name}…", 0));
+            progress?.Report(new InstallProgress(Fmt($"Скачивание {choice.Asset.Name}…"), 0));
             await github.DownloadAsync(choice.Asset, download,
-                new Progress<double>(f => progress?.Report(new InstallProgress($"Скачивание {choice.Asset.Name}…", f))), ct);
+                new Progress<double>(f => progress?.Report(new InstallProgress(Fmt($"Скачивание {choice.Asset.Name}…"), f))), ct);
 
-            progress?.Report(new InstallProgress("Распаковка…"));
+            progress?.Report(new InstallProgress(Tr("Распаковка…")));
             var staged = Path.Combine(stagingRoot, "program");
             Unpack(download, staged, manifest.Source);
 
@@ -98,12 +100,12 @@ public sealed class ModuleInstaller(GitHubReleasesClient github)
     {
         using var zip = ZipFile.OpenRead(zipPath);
         var entry = zip.Entries.FirstOrDefault(e => e.FullName.Equals("module.json", StringComparison.OrdinalIgnoreCase))
-                    ?? throw new InvalidDataException("В архиве нет module.json в корне.");
+                    ?? throw new InvalidDataException(Tr("В архиве нет module.json в корне."));
         using var reader = new StreamReader(entry.Open());
         var manifest = System.Text.Json.JsonSerializer.Deserialize<ModuleManifest>(reader.ReadToEnd(), Json.Options)
-                       ?? throw new InvalidDataException("module.json пустой.");
+                       ?? throw new InvalidDataException(Tr("module.json пустой."));
         if (manifest.Schema != ModuleManifest.CurrentSchema)
-            throw new InvalidDataException($"module.json схемы {manifest.Schema}, каркас понимает {ModuleManifest.CurrentSchema}.");
+            throw new InvalidDataException(Fmt($"module.json схемы {manifest.Schema}, каркас понимает {ModuleManifest.CurrentSchema}."));
         if (manifest.Validate() is { } invalid)
             throw new InvalidDataException("module.json: " + invalid + ".");
         return manifest;
@@ -117,7 +119,7 @@ public sealed class ModuleInstaller(GitHubReleasesClient github)
         TryDeleteDirectory(stagingRoot);
         try
         {
-            progress?.Report(new InstallProgress("Распаковка…"));
+            progress?.Report(new InstallProgress(Tr("Распаковка…")));
             var extracted = Path.Combine(stagingRoot, "zip");
             ZipFile.ExtractToDirectory(zipPath, extracted);
             var program = Directory.Exists(Path.Combine(extracted, "program")) ? Path.Combine(extracted, "program") : extracted;
@@ -145,25 +147,25 @@ public sealed class ModuleInstaller(GitHubReleasesClient github)
 
         if (isUpdate)
         {
-            progress?.Report(new InstallProgress($"Остановка «{ctx.Manifest.Name}»…"));
+            progress?.Report(new InstallProgress(Fmt($"Остановка «{ctx.Manifest.Name}»…")));
             await module.StopAsync(StopReason.Update, ct);   // StopCancelledException — пользователь отказался, ничего не тронуто
         }
 
-        module.MarkUpdating(isUpdate ? "Обновление…" : "Установка…");
+        module.MarkUpdating(isUpdate ? Tr("Обновление…") : Tr("Установка…"));
         IDictionary<string, string> saved = new Dictionary<string, string>();
         var replaced = false;
         try
         {
             if (hooks is not null)
             {
-                progress?.Report(new InstallProgress("Подготовка к замене файлов…"));
+                progress?.Report(new InstallProgress(Tr("Подготовка к замене файлов…")));
                 saved = await hooks.BeforeReplaceAsync(isUpdate, ct);
             }
 
             await EnsureFilesFreeAsync(programDir, ct);
 
             // Бэкап: переносим текущую папку программы целиком (на одном томе это быстро и атомарно).
-            progress?.Report(new InstallProgress("Замена файлов…"));
+            progress?.Report(new InstallProgress(Tr("Замена файлов…")));
             TryDeleteDirectory(backupDir);
             Directory.CreateDirectory(backupDir);
             if (Directory.Exists(programDir)) Directory.Move(programDir, backupProgram);
@@ -191,10 +193,10 @@ public sealed class ModuleInstaller(GitHubReleasesClient github)
 
             if (wasRunning)
             {
-                progress?.Report(new InstallProgress("Запуск новой версии…"));
+                progress?.Report(new InstallProgress(Tr("Запуск новой версии…")));
                 await module.StartAsync(ct);
                 if (!await WaitHealthyAsync(module, ct))
-                    throw new InvalidOperationException($"Новая версия не запустилась: {module.Status.Detail ?? module.Status.Summary}");
+                    throw new InvalidOperationException(Fmt($"Новая версия не запустилась: {module.Status.Detail ?? module.Status.Summary}"));
             }
 
             Log.Info($"{newManifest.Id}: {(isUpdate ? "обновлён" : "установлен")} {oldManifest?.Version} → {newManifest.Version}");
@@ -202,9 +204,9 @@ public sealed class ModuleInstaller(GitHubReleasesClient github)
         catch (Exception ex) when (replaced && oldManifest is not null && ex is not OperationCanceledException { CancellationToken.IsCancellationRequested: true })
         {
             Log.Error($"{newManifest.Id}: ошибка после замены файлов, откат на {oldManifest.Version}", ex);
-            progress?.Report(new InstallProgress("Ошибка, откат на прежнюю версию…"));
+            progress?.Report(new InstallProgress(Tr("Ошибка, откат на прежнюю версию…")));
             await RollbackAsync(module, ctx, oldManifest, backupProgram, wasRunning, saved);
-            throw new InvalidOperationException($"Обновление не удалось, возвращена версия {oldManifest.Version}. {ex.Message}", ex);
+            throw new InvalidOperationException(Fmt($"Обновление не удалось, возвращена версия {oldManifest.Version}. {ex.Message}"), ex);
         }
         catch
         {
@@ -267,7 +269,7 @@ public sealed class ModuleInstaller(GitHubReleasesClient github)
             foreach (var p in busy) p.Dispose();
             if (names.Count == 0) return;
             if (DateTime.UtcNow > deadline)
-                throw new IOException($"Файлы модуля заняты процессами: {string.Join(", ", names)}.");
+                throw new IOException(Fmt($"Файлы модуля заняты процессами: {string.Join(", ", names)}."));
             await Task.Delay(300, ct);
         }
     }

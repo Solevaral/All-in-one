@@ -2,6 +2,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using AllInOne.Core;
 using AllInOne.Core.Modules;
@@ -43,6 +44,7 @@ public partial class App
                 GC.KeepAlive(callback);
             }
             if (!nested || error != null) throw new InvalidOperationException("Nested Show", error);
+            TestLanguagePicker(_window!);
 
             for (var i = 0; i < 20; i++)
             {
@@ -70,6 +72,36 @@ public partial class App
         finally { root.Delete(true); }
 
         void Reopen(object? sender, System.ComponentModel.CancelEventArgs e) => ShowMainWindow();
+    }
+
+    private void TestLanguagePicker(UI.MainWindow window)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        window.Navigate("settings");
+        foreach (var language in new[] { HostLanguage.Russian, HostLanguage.English, HostLanguage.Russian, HostLanguage.Automatic })
+        {
+            var picker = (ComboBox)LogicalTreeHelper.FindLogicalNode(window, "HostLanguagePicker");
+            picker.SelectedItem = picker.Items.Cast<ComboBoxItem>().Single(i => Equals(i.Tag, language));
+            window.UpdateLayout();
+            if (HostSettings.Load().Language != language || System.Globalization.CultureInfo.CurrentUICulture != culture)
+                throw new InvalidOperationException($"Language persistence or system culture: {language}");
+            if (language == HostLanguage.Automatic) continue;
+            var english = language == HostLanguage.English;
+            var labels = Labels(window).ToHashSet();
+            if (!labels.Contains(english ? "Settings" : "Настройки") ||
+                !labels.Contains(english ? "Home" : "Главная") ||
+                !labels.Contains(english ? "All in One language" : "Язык All in One") ||
+                HostText.Fmt($"Обновить до {123}") != (english ? "Update to 123" : "Обновить до 123"))
+                throw new InvalidOperationException($"Language switch failed: {language}");
+        }
+        Console.WriteLine("Language picker, navigation and settings persistence passed.");
+
+        static IEnumerable<string> Labels(DependencyObject node)
+        {
+            if (node is TextBlock text) yield return text.Text;
+            foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())
+                foreach (var label in Labels(child)) yield return label;
+        }
     }
 
     private static int VisibleWindows(uint thread)

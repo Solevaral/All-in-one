@@ -1,5 +1,7 @@
 using System.IO;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.Zapret;
 
 /// <summary>Ошибка работы с файлом zapret: текст уже понятен пользователю.</summary>
@@ -18,12 +20,12 @@ internal static class SafeFile
 
     /// <summary>Текст файла или null, если файла нет.</summary>
     public static string? ReadText(string path) =>
-        Run(path, "чтения", () => File.Exists(path) ? File.ReadAllText(path) : null);
+        Run(path, Tr("чтения"), () => File.Exists(path) ? File.ReadAllText(path) : null);
 
     public static string[]? ReadLines(string path) =>
-        Run(path, "чтения", () => File.Exists(path) ? File.ReadAllLines(path) : null);
+        Run(path, Tr("чтения"), () => File.Exists(path) ? File.ReadAllLines(path) : null);
 
-    public static byte[] ReadBytes(string path) => Run(path, "чтения", () => File.ReadAllBytes(path));
+    public static byte[] ReadBytes(string path) => Run(path, Tr("чтения"), () => File.ReadAllBytes(path));
 
     public static bool Exists(string path)
     {
@@ -33,7 +35,7 @@ internal static class SafeFile
 
     /// <summary>Записывает файл целиком: временный файл, затем замена. Снимает «только чтение».</summary>
     public static void WriteText(string path, string content) =>
-        Run(path, "записи", () =>
+        Run(path, Tr("записи"), () =>
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var tmp = path + ".aio-tmp";
@@ -52,7 +54,7 @@ internal static class SafeFile
         });
 
     public static void Move(string from, string to) =>
-        Run(from, "переноса", () =>
+        Run(from, Tr("переноса"), () =>
         {
             ClearReadOnly(to);
             File.Move(from, to, overwrite: true);
@@ -60,7 +62,7 @@ internal static class SafeFile
         });
 
     public static void Copy(string from, string to) =>
-        Run(to, "записи", () =>
+        Run(to, Tr("записи"), () =>
         {
             ClearReadOnly(to);
             File.Copy(from, to, overwrite: true);
@@ -112,16 +114,16 @@ internal static class SafeFile
         return ex switch
         {
             DirectoryNotFoundException =>
-                $"Нет папки {Path.GetDirectoryName(path)}: модуль zapret повреждён или папку удалил антивирус. Переустановите модуль.",
+                Fmt($"Нет папки {Path.GetDirectoryName(path)}: модуль zapret повреждён или папку удалил антивирус. Переустановите модуль."),
             FileNotFoundException =>
-                $"Нет файла {name}: его удалил антивирус или он не входит в эту версию zapret. Переустановите модуль.",
+                Fmt($"Нет файла {name}: его удалил антивирус или он не входит в эту версию zapret. Переустановите модуль."),
             UnauthorizedAccessException =>
-                $"Нет доступа к {name}: файл заблокирован антивирусом или защищён «Контролируемым доступом к папкам» Защитника Windows. " +
-                "Добавьте папку All in One в исключения.",
-            PathTooLongException => $"Слишком длинный путь: {path}.",
-            IOException io when IsBusy(io) => $"{name} занят другой программой. Повторите через несколько секунд.",
-            IOException io when Code(io) is 0x70 or 0x27 => $"Нет места на диске для {verb} {name}.",
-            _ => $"Ошибка {verb} {name}: {ex.Message}",
+                Fmt($"Нет доступа к {name}: файл заблокирован антивирусом или защищён «Контролируемым доступом к папкам» Защитника Windows. ") +
+                Tr("Добавьте папку All in One в исключения."),
+            PathTooLongException => Fmt($"Слишком длинный путь: {path}."),
+            IOException io when IsBusy(io) => Fmt($"{name} занят другой программой. Повторите через несколько секунд."),
+            IOException io when Code(io) is 0x70 or 0x27 => Fmt($"Нет места на диске для {verb} {name}."),
+            _ => Fmt($"Ошибка {verb} {name}: {ex.Message}"),
         };
     }
 }

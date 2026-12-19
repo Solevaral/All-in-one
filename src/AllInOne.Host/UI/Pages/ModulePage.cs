@@ -4,6 +4,8 @@ using AllInOne.Core.Modules;
 using AllInOne.Sdk;
 using AllInOne.Ui;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Host.UI.Pages;
 
 /// <summary>
@@ -63,17 +65,17 @@ internal sealed class ModulePage : PageBase
         var status = e.Module.Status;
         var panel = new StackPanel();
 
-        panel.Children.Add(UiKit.PageTitle(m.Name));
+        panel.Children.Add(UiKit.PageTitle(e.Name));
         var meta = new List<string>();
-        if (m.Version is { } v) meta.Add(v == ModuleManager.UnknownVersion ? "версия неизвестна" : "версия " + v);
-        if (m.Category is { } c) meta.Add(c);
+        if (m.Version is { } v) meta.Add(v == ModuleManager.UnknownVersion ? Tr("версия неизвестна") : Tr("версия ") + v);
+        if (m.Category is { } c) meta.Add(Tr(c));
         if (m.Author is { } a) meta.Add(a);
         panel.Children.Add(UiKit.Hint(string.Join("  ·  ", meta)));
 
         var card = new StackPanel();
         card.Children.Add(UiKit.StatusLine(status));
         if (status.Detail is { Length: > 0 } detail)
-            card.Children.Add(DetailView(detail));
+            card.Children.Add(DetailView(Tr(detail)));
         if (e.LastError is { } error)
             card.Children.Add(new TextBlock { Text = error, Foreground = UiKit.Brush("Bad"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
 
@@ -88,16 +90,16 @@ internal sealed class ModulePage : PageBase
             {
                 if (status.IsActive)
                 {
-                    buttons.Children.Add(UiKit.Button("Остановить", () => _ = ModuleOps.StopAsync(e)));
-                    buttons.Children.Add(UiKit.Button("Перезапустить", () => _ = ModuleOps.RestartAsync(e)));
+                    buttons.Children.Add(UiKit.Button(Tr("Остановить"), () => _ = ModuleOps.StopAsync(e)));
+                    buttons.Children.Add(UiKit.Button(Tr("Перезапустить"), () => _ = ModuleOps.RestartAsync(e)));
                 }
                 else
                 {
-                    buttons.Children.Add(UiKit.AccentButton("Запустить", () => _ = ModuleOps.StartAsync(e)));
+                    buttons.Children.Add(UiKit.AccentButton(Tr("Запустить"), () => _ = ModuleOps.StartAsync(e)));
                 }
             }
             if (e.AvailableUpdate is { } update)
-                buttons.Children.Add(UiKit.AccentButton($"Обновить до {update}", () => _ = ModuleOps.UpdateAsync(e)));
+                buttons.Children.Add(UiKit.AccentButton(Fmt($"Обновить до {update}"), () => _ = ModuleOps.UpdateAsync(e)));
             foreach (UIElement b in buttons.Children) b.IsEnabled = !e.IsBusy;
             card.Children.Add(buttons);
         }
@@ -107,7 +109,7 @@ internal sealed class ModulePage : PageBase
         var states = Manager.States;
         if (!m.IsBuiltIn)
         {
-            card.Children.Add(UiKit.Toggle("Запускать вместе с All in One", e.UserState.Autostart, on =>
+            card.Children.Add(UiKit.Toggle(Tr("Запускать вместе с All in One"), e.UserState.Autostart, on =>
             {
                 e.UserState.Autostart = on;
                 states.Save();
@@ -115,26 +117,26 @@ internal sealed class ModulePage : PageBase
         }
         if (e.HasReleases)
         {
-            card.Children.Add(UiKit.Toggle("Обновлять автоматически", e.UserState.AutoUpdate, on =>
+            card.Children.Add(UiKit.Toggle(Tr("Обновлять автоматически"), e.UserState.AutoUpdate, on =>
             {
                 e.UserState.AutoUpdate = on;
                 states.Save();
-            }, "Остановленный модуль обновляется сразу, запущенный — при следующем запуске All in One."));
+            }, Tr("Остановленный модуль обновляется сразу, запущенный — при следующем запуске All in One.")));
         }
         if (!m.IsBuiltIn && Manager.Settings.ExperimentalFeatures)
         {
-            card.Children.Add(UiKit.Toggle("Перезапускать, если модуль завершился неожиданно", e.UserState.RestartOnCrash, on =>
+            card.Children.Add(UiKit.Toggle(Tr("Перезапускать, если модуль завершился неожиданно"), e.UserState.RestartOnCrash, on =>
             {
                 e.UserState.RestartOnCrash = on;
                 states.Save();
-            }, "Запустит программу снова и в том случае, если её закрыли не через All in One (например, из её трея)."));
+            }, Tr("Запустит программу снова и в том случае, если её закрыли не через All in One (например, из её трея).")));
         }
 
         var links = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         var folder = m.IsBuiltIn ? e.Context.DataDir : e.Context.ProgramDir;
-        links.Children.Add(UiKit.Link("Папка программы", () => UiKit.OpenFolder(folder)));
-        if (m.Homepage is { } home) links.Children.Add(UiKit.UrlLink("Страница проекта", home));
-        links.Children.Add(UiKit.Link("Удалить модуль", () => _ = ModuleOps.UninstallAsync(e)).With(l => l.Foreground = UiKit.Brush("Bad")));
+        links.Children.Add(UiKit.Link(Tr("Папка программы"), () => UiKit.OpenFolder(folder)));
+        if (m.Homepage is { } home) links.Children.Add(UiKit.UrlLink(Tr("Страница проекта"), home));
+        links.Children.Add(UiKit.Link(Tr("Удалить модуль"), () => _ = ModuleOps.UninstallAsync(e)).With(l => l.Foreground = UiKit.Brush("Bad")));
         card.Children.Add(links);
 
         panel.Children.Add(new Border { Style = UiKit.Style("CardBorder"), Child = card, Margin = new Thickness(0, 10, 0, 14) });
@@ -150,17 +152,17 @@ internal sealed class ModulePage : PageBase
 
         var text = UiKit.Hint(detail[..Math.Min(Limit, detail.Length)] + "…").With(t => t.Margin = new Thickness(16, 4, 0, 0));
         var expanded = false;
-        var toggle = UiKit.Link("Показать полностью", () => { });
+        var toggle = UiKit.Link(Tr("Показать полностью"), () => { });
         toggle.Margin = new Thickness(16, 2, 0, 0);
         toggle.Click += (_, _) =>
         {
             expanded = !expanded;
             text.Text = expanded ? detail : detail[..Math.Min(Limit, detail.Length)] + "…";
-            toggle.Content = expanded ? "Свернуть" : "Показать полностью";
+            toggle.Content = expanded ? Tr("Свернуть") : Tr("Показать полностью");
         };
         var panel = new StackPanel();
         panel.Children.Add(text);
-        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { toggle, UiKit.Link("Копировать", () => Clipboard.SetText(detail)).With(l => l.Margin = new Thickness(12, 2, 0, 0)) } });
+        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { toggle, UiKit.Link(Tr("Копировать"), () => Clipboard.SetText(detail)).With(l => l.Margin = new Thickness(12, 2, 0, 0)) } });
         return panel;
     }
 
@@ -177,19 +179,19 @@ internal sealed class ModulePage : PageBase
         {
             var buttons = UiKit.Buttons();
             if (canShowHere)
-                buttons.Children.Add(UiKit.AccentButton("Показать окно здесь", () => _ = _embedded!.AttachAsync()));
+                buttons.Children.Add(UiKit.AccentButton(Tr("Показать окно здесь"), () => _ = _embedded!.AttachAsync()));
             foreach (var action in actions)
                 buttons.Children.Add(UiKit.Button(action.Title, () => _ = UiKit.RunAsync(action.Execute, m.Name)));
-            panel.Children.Add(UiKit.Card(UiKit.Section("Действия"), buttons));
+            panel.Children.Add(UiKit.Card(UiKit.Section(Tr("Действия")), buttons));
         }
         else if (e.Module.Status.State == ModuleState.Running && m.Ipc is not null)
         {
-            panel.Children.Add(UiKit.Card(UiKit.Section("Действия"),
-                UiKit.Hint("Программа не отвечает по IPC: установлена версия без режима --hosted.")));
+            panel.Children.Add(UiKit.Card(UiKit.Section(Tr("Действия")),
+                UiKit.Hint(Tr("Программа не отвечает по IPC: установлена версия без режима --hosted."))));
         }
 
         if (m.Description is { } description)
-            panel.Children.Add(UiKit.Card(UiKit.Section("О модуле"), UiKit.Text(description)));
+            panel.Children.Add(UiKit.Card(UiKit.Section(Tr("О модуле")), UiKit.Text(Tr(description))));
 
         return panel;
     }

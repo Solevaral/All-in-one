@@ -8,6 +8,8 @@ using AllInOne.Core.Processes;
 using AllInOne.Sdk;
 using AllInOne.Ui;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.ShutdownTimer;
 
 public sealed class ShutdownTimerFactory : IModuleFactory
@@ -59,15 +61,15 @@ public sealed class ShutdownTimerModule : ModuleBase
             {
                 return
                 [
-                    new ModuleAction("cancel", "Отменить таймер выключения", () => { Cancel(); return Task.CompletedTask; }),
-                    new ModuleAction("plus10", "Отложить выключение на 10 мин", () => { Postpone(TimeSpan.FromMinutes(10)); return Task.CompletedTask; }),
+                    new ModuleAction("cancel", Tr("Отменить таймер выключения"), () => { Cancel(); return Task.CompletedTask; }),
+                    new ModuleAction("plus10", Tr("Отложить выключение на 10 мин"), () => { Postpone(TimeSpan.FromMinutes(10)); return Task.CompletedTask; }),
                 ];
             }
             return
             [
-                new ModuleAction("in30", "Выключить через 30 мин", () => { ArmIn(TimeSpan.FromMinutes(30), PowerAction.Shutdown); return Task.CompletedTask; }),
-                new ModuleAction("in60", "Выключить через 1 ч", () => { ArmIn(TimeSpan.FromHours(1), PowerAction.Shutdown); return Task.CompletedTask; }),
-                new ModuleAction("in120", "Выключить через 2 ч", () => { ArmIn(TimeSpan.FromHours(2), PowerAction.Shutdown); return Task.CompletedTask; }),
+                new ModuleAction("in30", Tr("Выключить через 30 мин"), () => { ArmIn(TimeSpan.FromMinutes(30), PowerAction.Shutdown); return Task.CompletedTask; }),
+                new ModuleAction("in60", Tr("Выключить через 1 ч"), () => { ArmIn(TimeSpan.FromHours(1), PowerAction.Shutdown); return Task.CompletedTask; }),
+                new ModuleAction("in120", Tr("Выключить через 2 ч"), () => { ArmIn(TimeSpan.FromHours(2), PowerAction.Shutdown); return Task.CompletedTask; }),
             ];
         }
     }
@@ -91,7 +93,7 @@ public sealed class ShutdownTimerModule : ModuleBase
         _warned.Clear();
         Save();
         Context.Log.Info($"Таймер: {TimerState.Title(action)} в {target:dd.MM HH:mm:ss}");
-        Context.Notify("Таймер выключения", $"{TimerState.Title(action)} в {target:HH:mm} (через {FormatSpan(target - DateTime.Now)}).");
+        Context.Notify(Tr("Таймер выключения"), Fmt($"{TimerState.Title(action)} в {target:HH:mm} (через {FormatSpan(target - DateTime.Now)})."));
         _tick.Start();
         UpdateStatus();
     }
@@ -104,7 +106,7 @@ public sealed class ShutdownTimerModule : ModuleBase
         CloseCountdown();
         _tick.Stop();
         Context.Log.Info("Таймер отменён");
-        Context.Notify("Таймер выключения", "Таймер отменён.");
+        Context.Notify(Tr("Таймер выключения"), Tr("Таймер отменён."));
         UpdateStatus();
     }
 
@@ -161,7 +163,7 @@ public sealed class ShutdownTimerModule : ModuleBase
         }
         else if (left <= FirstWarning && left > LastMinute && _warned.Add(FirstWarning))
         {
-            Context.Notify("Таймер выключения", $"{TimerState.Title(_state.Action)} через {FormatSpan(left)}.");
+            Context.Notify(Tr("Таймер выключения"), Fmt($"{TimerState.Title(_state.Action)} через {FormatSpan(left)}."));
         }
 
         UpdateStatus();
@@ -205,7 +207,7 @@ public sealed class ShutdownTimerModule : ModuleBase
         catch (Exception ex)
         {
             Context.Log.Error("Действие таймера не выполнилось", ex);
-            Context.Notify("Таймер выключения", "Не удалось выполнить: " + ex.Message);
+            Context.Notify(Tr("Таймер выключения"), Tr("Не удалось выполнить: ") + ex.Message);
         }
         finally
         {
@@ -229,10 +231,10 @@ public sealed class ShutdownTimerModule : ModuleBase
                 await RunShutdownAsync("/l" + f);
                 break;
             case PowerAction.Sleep:
-                if (!SetSuspendState(false, force, false)) throw new InvalidOperationException("Windows не перешла в сон.");
+                if (!SetSuspendState(false, force, false)) throw new InvalidOperationException(Tr("Windows не перешла в сон."));
                 break;
             case PowerAction.Hibernate:
-                if (!SetSuspendState(true, force, false)) throw new InvalidOperationException("Гибернация недоступна — возможно, она выключена (powercfg /hibernate on).");
+                if (!SetSuspendState(true, force, false)) throw new InvalidOperationException(Tr("Гибернация недоступна — возможно, она выключена (powercfg /hibernate on)."));
                 break;
         }
     }
@@ -273,7 +275,7 @@ public sealed class ShutdownTimerModule : ModuleBase
         else if (_state.Target is { } target && !_executing)
         {
             var left = target - DateTime.Now;
-            SetStatus(ModuleState.Running, $"{TimerState.Title(_state.Action)} в {target:HH:mm} · через {FormatSpan(left)}");
+            SetStatus(ModuleState.Running, Fmt($"{TimerState.Title(_state.Action)} в {target:HH:mm} · через {FormatSpan(left)}"));
         }
         else if (!_executing)
         {
@@ -317,9 +319,9 @@ public sealed class ShutdownTimerModule : ModuleBase
         Save();
         UpdateStatus();
         Context.Log.Info($"Таймер просрочен ({target:dd.MM HH:mm}), вопрос пользователю");
-        var run = await Dialog.ConfirmAsync("Таймер выключения",
-            $"«{TimerState.Title(action)}» было назначено на {target:dd.MM HH:mm}, компьютер в это время спал или All in One не работал.\n\nВыполнить сейчас?",
-            "Выполнить", "Отмена");
+        var run = await Dialog.ConfirmAsync(Tr("Таймер выключения"),
+            Fmt($"«{TimerState.Title(action)}» было назначено на {target:dd.MM HH:mm}, компьютер в это время спал или All in One не работал.\n\nВыполнить сейчас?"),
+            Tr("Выполнить"), Tr("Отмена"));
         if (run)
         {
             _state.Target = DateTime.Now;
@@ -346,9 +348,9 @@ public sealed class ShutdownTimerModule : ModuleBase
     internal static string FormatSpan(TimeSpan span)
     {
         if (span < TimeSpan.Zero) span = TimeSpan.Zero;
-        if (span.TotalHours >= 1) return $"{(int)span.TotalHours} ч {span.Minutes:00} мин";
-        if (span.TotalMinutes >= 1) return $"{span.Minutes} мин {span.Seconds:00} с";
-        return $"{span.Seconds} с";
+        if (span.TotalHours >= 1) return Fmt($"{(int)span.TotalHours} ч {span.Minutes:00} мин");
+        if (span.TotalMinutes >= 1) return Fmt($"{span.Minutes} мин {span.Seconds:00} с");
+        return Fmt($"{span.Seconds} с");
     }
 
     [DllImport("powrprof.dll", SetLastError = true)]

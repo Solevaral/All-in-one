@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Ui;
 
 /// <summary>Диалог в стиле каркаса вместо системного MessageBox. Первая кнопка — основная.</summary>
@@ -77,6 +79,6 @@ public sealed class Dialog : Window
 
     public static Task AlertAsync(string title, string message) => ShowAsync(title, message, "OK");
 
-    public static async Task<bool> ConfirmAsync(string title, string message, string yes = "Да", string no = "Отмена") =>
-        await ShowAsync(title, message, yes, no) == 0;
+    public static async Task<bool> ConfirmAsync(string title, string message, string? yes = null, string? no = null) =>
+        await ShowAsync(title, message, yes ?? Tr("Да"), no ?? Tr("Отмена")) == 0;
 }

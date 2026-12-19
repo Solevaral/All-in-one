@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using AllInOne.Core.GitHub;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core.Install;
 
 /// <summary>
@@ -47,7 +49,7 @@ public sealed class HostUpdater(GitHubReleasesClient github)
         {
             UseShellExecute = true,
             WorkingDirectory = Path.GetDirectoryName(setup)!,
-        }) ?? throw new InvalidOperationException("Установщик не запустился.");
+        }) ?? throw new InvalidOperationException(Tr("Установщик не запустился."));
         StartWatchdog(process.Id);
     }
 

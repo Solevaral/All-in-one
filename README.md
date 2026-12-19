@@ -4,6 +4,10 @@
 
 Каркас для программ под Windows: программы ставятся в него из каталога как модули, обновляются и запускаются вместе с ним.
 
+**Language** — Open **Settings → All in One language** to switch between English, Russian and the Windows display language. All in One uses English if the Windows display language is not Russian. Other apps keep their own settings.
+
+**Язык** — В разделе **Настройки → Язык All in One** можно выбрать русский, английский или «Как в Windows». Для русского интерфейса Windows автоматически включается русский, для остальных языков — английский. Настройки отдельных приложений не меняются.
+
 ## Модули
 
 | Модуль | Что делает | Источник |

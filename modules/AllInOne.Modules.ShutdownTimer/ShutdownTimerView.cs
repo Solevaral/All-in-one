@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using AllInOne.Ui;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.ShutdownTimer;
 
 /// <summary>Страница таймера: текущий отсчёт и форма нового таймера.</summary>
@@ -58,56 +60,56 @@ internal sealed class ShutdownTimerView : UserControl
             _shownTarget = target;
             _shownFace = s.Face;
 
-            var title = new TextBlock { Text = $"{TimerState.Title(s.Action)} в {target:HH:mm}" + (target.Date != DateTime.Today ? $" ({target:dd.MM})" : ""), Style = UiKit.Style("CardTitle") };
+            var title = new TextBlock { Text = Fmt($"{TimerState.Title(s.Action)} в {target:HH:mm}") + (target.Date != DateTime.Today ? $" ({target:dd.MM})" : ""), Style = UiKit.Style("CardTitle") };
             var dial = new CountdownDial(target, s.Started ?? DateTime.Now, s.Face)
             {
                 Margin = new Thickness(0, 14, 0, 14),
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
             _current.Content = UiKit.Card(
-                UiKit.Section("Таймер взведён"),
+                UiKit.Section(Tr("Таймер взведён")),
                 title,
                 dial,
                 UiKit.Hint(TimerState.EndsSession(s.Action)
-                    ? "Перед этим All in One остановит модули. За минуту до срабатывания — окно с отменой."
-                    : "Модули не останавливаются. За минуту до срабатывания — окно с отменой."),
+                    ? Tr("Перед этим All in One остановит модули. За минуту до срабатывания — окно с отменой.")
+                    : Tr("Модули не останавливаются. За минуту до срабатывания — окно с отменой.")),
                 UiKit.Buttons(
-                    UiKit.AccentButton("Отменить", _module.Cancel),
-                    UiKit.Button("+10 мин", () => _module.Postpone(TimeSpan.FromMinutes(10))),
-                    UiKit.Button("+30 мин", () => _module.Postpone(TimeSpan.FromMinutes(30))),
-                    UiKit.Button("+1 ч", () => _module.Postpone(TimeSpan.FromHours(1)))));
+                    UiKit.AccentButton(Tr("Отменить"), _module.Cancel),
+                    UiKit.Button(Tr("+10 мин"), () => _module.Postpone(TimeSpan.FromMinutes(10))),
+                    UiKit.Button(Tr("+30 мин"), () => _module.Postpone(TimeSpan.FromMinutes(30))),
+                    UiKit.Button(Tr("+1 ч"), () => _module.Postpone(TimeSpan.FromHours(1)))));
         }
         else if (_shownTarget is not null || _current.Content is null)
         {
             _shownTarget = null;
-            _current.Content = UiKit.Card(UiKit.Section("Таймер"), UiKit.Hint("Таймер не задан."));
+            _current.Content = UiKit.Card(UiKit.Section(Tr("Таймер")), UiKit.Hint(Tr("Таймер не задан.")));
         }
     }
 
     private Border BuildForm()
     {
         var panel = new StackPanel();
-        panel.Children.Add(UiKit.Section("Новый таймер"));
+        panel.Children.Add(UiKit.Section(Tr("Новый таймер")));
 
         // Режим: «через» / «в время».
         var modes = new StackPanel { Orientation = Orientation.Horizontal };
-        var inMode = new RadioButton { Content = "Через", Style = UiKit.Style("Segment"), GroupName = "mode", IsChecked = !_atMode };
-        var atMode = new RadioButton { Content = "В заданное время", Style = UiKit.Style("Segment"), GroupName = "mode", IsChecked = _atMode };
+        var inMode = new RadioButton { Content = Tr("Через"), Style = UiKit.Style("Segment"), GroupName = "mode", IsChecked = !_atMode };
+        var atMode = new RadioButton { Content = Tr("В заданное время"), Style = UiKit.Style("Segment"), GroupName = "mode", IsChecked = _atMode };
         inMode.Checked += (_, _) => SetMode(false);
         atMode.Checked += (_, _) => SetMode(true);
         modes.Children.Add(inMode);
         modes.Children.Add(atMode);
-        panel.Children.Add(UiKit.Row("Когда", new Border { Style = UiKit.Style("SegmentHost"), HorizontalAlignment = HorizontalAlignment.Left, Child = modes }));
+        panel.Children.Add(UiKit.Row(Tr("Когда"), new Border { Style = UiKit.Style("SegmentHost"), HorizontalAlignment = HorizontalAlignment.Left, Child = modes }));
 
         // Через Ч ч М мин + пресеты.
         var span = new StackPanel { Orientation = Orientation.Horizontal };
         span.Children.Add(_hours);
-        span.Children.Add(new TextBlock { Text = "ч", Margin = new Thickness(8, 0, 16, 0) });
+        span.Children.Add(new TextBlock { Text = Tr("ч"), Margin = new Thickness(8, 0, 16, 0) });
         span.Children.Add(_minutes);
-        span.Children.Add(new TextBlock { Text = "мин", Margin = new Thickness(8, 0, 0, 0) });
-        _inPanel.Children.Add(UiKit.Row("Через", span));
+        span.Children.Add(new TextBlock { Text = Tr("мин"), Margin = new Thickness(8, 0, 0, 0) });
+        _inPanel.Children.Add(UiKit.Row(Tr("Через"), span));
         var presets = new WrapPanel();
-        foreach (var (minutes, title) in new[] { (15, "15 мин"), (30, "30 мин"), (60, "1 ч"), (90, "1,5 ч"), (120, "2 ч"), (180, "3 ч") })
+        foreach (var (minutes, title) in new[] { (15, Tr("15 мин")), (30, Tr("30 мин")), (60, Tr("1 ч")), (90, Tr("1,5 ч")), (120, Tr("2 ч")), (180, Tr("3 ч")) })
         {
             presets.Children.Add(UiKit.Button(title, () =>
             {
@@ -117,30 +119,30 @@ internal sealed class ShutdownTimerView : UserControl
         }
         _inPanel.Children.Add(UiKit.Row("", presets));
 
-        _atPanel.Children.Add(UiKit.Row("Время (ЧЧ:ММ)", _time));
-        _atPanel.Children.Add(UiKit.Row("", UiKit.Hint("Прошедшее сегодня время — значит завтра.")));
+        _atPanel.Children.Add(UiKit.Row(Tr("Время (ЧЧ:ММ)"), _time));
+        _atPanel.Children.Add(UiKit.Row("", UiKit.Hint(Tr("Прошедшее сегодня время — значит завтра."))));
 
         panel.Children.Add(_inPanel);
         panel.Children.Add(_atPanel);
         SetMode(_atMode);
 
-        panel.Children.Add(UiKit.Row("Действие", UiKit.Combo(
+        panel.Children.Add(UiKit.Row(Tr("Действие"), UiKit.Combo(
             Enum.GetValues<PowerAction>().Select(a => (a, TimerState.Title(a))),
             _action, a => _action = a)));
         // Вид отсчёта — сразу, в том числе для уже взведённого таймера.
         var faces = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (face, text) in new[] { (CountdownFace.Ring, "Кольцо"), (CountdownFace.Digits, "Цифры"), (CountdownFace.Analog, "Циферблат") })
+        foreach (var (face, text) in new[] { (CountdownFace.Ring, Tr("Кольцо")), (CountdownFace.Digits, Tr("Цифры")), (CountdownFace.Analog, Tr("Циферблат")) })
         {
             var option = new RadioButton { Content = text, Style = UiKit.Style("Segment"), GroupName = "face", IsChecked = _module.State.Face == face };
             option.Checked += (_, _) => _module.SetFace(face);
             faces.Children.Add(option);
         }
-        panel.Children.Add(UiKit.Row("Отсчёт", new Border { Style = UiKit.Style("SegmentHost"), HorizontalAlignment = HorizontalAlignment.Left, Child = faces }));
+        panel.Children.Add(UiKit.Row(Tr("Отсчёт"), new Border { Style = UiKit.Style("SegmentHost"), HorizontalAlignment = HorizontalAlignment.Left, Child = faces }));
 
-        panel.Children.Add(UiKit.Toggle("Закрывать программы принудительно", _force, on => _force = on,
-            "Без ожидания программ с вопросом о сохранении. Несохранённые данные теряются."));
+        panel.Children.Add(UiKit.Toggle(Tr("Закрывать программы принудительно"), _force, on => _force = on,
+            Tr("Без ожидания программ с вопросом о сохранении. Несохранённые данные теряются.")));
 
-        panel.Children.Add(UiKit.Buttons(UiKit.AccentButton("Запустить таймер", Arm)));
+        panel.Children.Add(UiKit.Buttons(UiKit.AccentButton(Tr("Запустить таймер"), Arm)));
         return UiKit.Card(panel);
     }
 
@@ -157,7 +159,7 @@ internal sealed class ShutdownTimerView : UserControl
         {
             if (!TimeOnly.TryParseExact(_time.Text.Trim(), ["H:mm", "HH:mm", "H.mm", "HH.mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
             {
-                _ = Dialog.AlertAsync("Таймер выключения", "Время указано неверно. Пример: 23:30.");
+                _ = Dialog.AlertAsync(Tr("Таймер выключения"), Tr("Время указано неверно. Пример: 23:30."));
                 return;
             }
             _module.SaveFormDefaults(s => { s.AtTimeMode = true; s.LastTime = time.ToString("HH:mm"); s.Force = _force; });
@@ -167,7 +169,7 @@ internal sealed class ShutdownTimerView : UserControl
         {
             if (!int.TryParse(_hours.Text.Trim(), out var h) || !int.TryParse(_minutes.Text.Trim(), out var m) || h < 0 || m < 0 || h * 60 + m < 1 || h > 99)
             {
-                _ = Dialog.AlertAsync("Таймер выключения", "Укажите интервал: часы от 0 до 99 и минуты, всего не меньше минуты.");
+                _ = Dialog.AlertAsync(Tr("Таймер выключения"), Tr("Укажите интервал: часы от 0 до 99 и минуты, всего не меньше минуты."));
                 return;
             }
             _module.SaveFormDefaults(s => { s.AtTimeMode = false; s.LastHours = h; s.LastMinutes = m; s.Force = _force; });

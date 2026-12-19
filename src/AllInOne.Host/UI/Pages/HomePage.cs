@@ -4,6 +4,8 @@ using AllInOne.Core;
 using AllInOne.Core.Modules;
 using AllInOne.Ui;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Host.UI.Pages;
 
 /// <summary>Плитки установленных модулей: статус, запуск и остановка, переход к модулю.</summary>
@@ -17,12 +19,12 @@ internal sealed class HomePage : PageBase
     public override void Refresh()
     {
         Body.Children.Clear();
-        Body.Children.Add(UiKit.PageTitle("Главная"));
+        Body.Children.Add(UiKit.PageTitle(Tr("Главная")));
 
         if (AppPaths.CheckRootPath() is { Count: > 0 } problems)
         {
             Body.Children.Add(UiKit.Card(
-                UiKit.CardTitle("Неподходящая папка установки"),
+                UiKit.CardTitle(Tr("Неподходящая папка установки")),
                 UiKit.Hint(string.Join("\n", problems) + $"\n{AppPaths.Root}")));
         }
 
@@ -41,8 +43,8 @@ internal sealed class HomePage : PageBase
         if (installed.Count == 0)
         {
             Body.Children.Add(UiKit.Card(
-                UiKit.CardTitle("Модули не установлены"),
-                UiKit.Buttons(UiKit.AccentButton("Каталог", () => App.Current.ShowModule("catalog")))));
+                UiKit.CardTitle(Tr("Модули не установлены")),
+                UiKit.Buttons(UiKit.AccentButton(Tr("Каталог"), () => App.Current.ShowModule("catalog")))));
         }
     }
 
@@ -67,7 +69,7 @@ internal sealed class HomePage : PageBase
         var panel = new StackPanel();
 
         var head = new DockPanel();
-        var open = UiKit.Link("Открыть", () => App.Current.ShowModule(entry.Id));
+        var open = UiKit.Link(Tr("Открыть"), () => App.Current.ShowModule(entry.Id));
         open.Margin = new Thickness(0);
         DockPanel.SetDock(open, Dock.Right);
         head.Children.Add(open);
@@ -76,7 +78,7 @@ internal sealed class HomePage : PageBase
 
         panel.Children.Add(UiKit.StatusLine(status));
         if (entry.AvailableUpdate is { } update)
-            panel.Children.Add(new TextBlock { Text = $"Обновление {update}", Foreground = UiKit.Brush("Accent"), FontSize = 12, Margin = new Thickness(0, 6, 0, 0) });
+            panel.Children.Add(new TextBlock { Text = Fmt($"Обновление {update}"), Foreground = UiKit.Brush("Accent"), FontSize = 12, Margin = new Thickness(0, 6, 0, 0) });
         if (entry.LastError is { } error)
             panel.Children.Add(new TextBlock { Text = error, Foreground = UiKit.Brush("Bad"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
 
@@ -90,9 +92,9 @@ internal sealed class HomePage : PageBase
             if (!entry.Context.Manifest.IsBuiltIn)
             {
                 if (status.IsActive)
-                    buttons.Children.Add(UiKit.Button("Остановить", () => _ = ModuleOps.StopAsync(entry)).With(b => b.IsEnabled = !entry.IsBusy));
+                    buttons.Children.Add(UiKit.Button(Tr("Остановить"), () => _ = ModuleOps.StopAsync(entry)).With(b => b.IsEnabled = !entry.IsBusy));
                 else
-                    buttons.Children.Add(UiKit.AccentButton("Запустить", () => _ = ModuleOps.StartAsync(entry)).With(b => b.IsEnabled = !entry.IsBusy));
+                    buttons.Children.Add(UiKit.AccentButton(Tr("Запустить"), () => _ = ModuleOps.StartAsync(entry)).With(b => b.IsEnabled = !entry.IsBusy));
             }
             foreach (var action in entry.Module.Actions.Take(2))
                 buttons.Children.Add(UiKit.Button(action.Title, () => _ = UiKit.RunAsync(action.Execute, entry.Name)));

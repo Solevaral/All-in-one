@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using AllInOne.Sdk;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core.HostLink;
 
 /// <summary>
@@ -86,7 +88,7 @@ public sealed class HostLinkClient : IAsyncDisposable
 
     public async Task<JsonNode?> CallAsync(string method, object? parameters, TimeSpan timeout, CancellationToken ct)
     {
-        if (!IsConnected) throw new HostLinkException("Нет связи с модулем.");
+        if (!IsConnected) throw new HostLinkException(Tr("Нет связи с модулем."));
 
         var id = Interlocked.Increment(ref _nextId);
         var tcs = new TaskCompletionSource<HostLinkMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -121,8 +123,8 @@ public sealed class HostLinkClient : IAsyncDisposable
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 throw new HostLinkException(_cts.IsCancellationRequested
-                    ? "Связь с модулем прервалась."
-                    : $"Модуль не ответил на «{method}» за {timeout.TotalSeconds:0} с.");
+                    ? Tr("Связь с модулем прервалась.")
+                    : Fmt($"Модуль не ответил на «{method}» за {timeout.TotalSeconds:0} с."));
             }
 
             if (response.Error is { } error) throw new HostLinkException(error.Message, error.Code);
@@ -131,7 +133,7 @@ public sealed class HostLinkClient : IAsyncDisposable
         catch (IOException ex)
         {
             OnDisconnected();
-            throw new HostLinkException("Связь с модулем прервалась: " + ex.Message);
+            throw new HostLinkException(Tr("Связь с модулем прервалась: ") + ex.Message);
         }
         finally
         {

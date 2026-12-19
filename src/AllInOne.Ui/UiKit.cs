@@ -6,6 +6,8 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using AllInOne.Sdk;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Ui;
 
 /// <summary>
@@ -119,13 +121,13 @@ public static class UiKit
 
     public static string StateText(ModuleState state) => state switch
     {
-        ModuleState.NotInstalled => "Не установлен",
-        ModuleState.Stopped => "Остановлен",
-        ModuleState.Starting => "Запуск…",
-        ModuleState.Running => "Работает",
-        ModuleState.Stopping => "Остановка…",
-        ModuleState.Updating => "Обновление…",
-        ModuleState.Error => "Ошибка",
+        ModuleState.NotInstalled => Tr("Не установлен"),
+        ModuleState.Stopped => Tr("Остановлен"),
+        ModuleState.Starting => Tr("Запуск…"),
+        ModuleState.Running => Tr("Работает"),
+        ModuleState.Stopping => Tr("Остановка…"),
+        ModuleState.Updating => Tr("Обновление…"),
+        ModuleState.Error => Tr("Ошибка"),
         _ => state.ToString(),
     };
 
@@ -135,7 +137,7 @@ public static class UiKit
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
         panel.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = StateBrush(status.State), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
         // Своя строка модуля («Яркость 60 %», «Таймер не задан») понятнее общего «Работает».
-        var text = status.Summary is { Length: > 0 } s && status.State != ModuleState.NotInstalled ? s : StateText(status.State);
+        var text = status.Summary is { Length: > 0 } s && status.State != ModuleState.NotInstalled ? Tr(s) : StateText(status.State);
         panel.Children.Add(new TextBlock { Text = text, Foreground = Brush("SubText"), FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis });
         return panel;
     }
@@ -153,7 +155,7 @@ public static class UiKit
     /// Выполняет действие из интерфейса: ошибки показываются диалогом, отмена пользователем
     /// (отказ завершать модуль принудительно) — молча.
     /// </summary>
-    public static async Task RunAsync(Func<Task> action, string errorTitle = "Ошибка")
+    public static async Task RunAsync(Func<Task> action, string? errorTitle = null)
     {
         try
         {
@@ -164,7 +166,7 @@ public static class UiKit
         }
         catch (Exception ex)
         {
-            await Dialog.AlertAsync(errorTitle, ex is AggregateException agg ? string.Join("\n", agg.InnerExceptions.Select(e => e.Message)) : ex.Message);
+            await Dialog.AlertAsync(errorTitle ?? Tr("Ошибка"), ex is AggregateException agg ? string.Join("\n", agg.InnerExceptions.Select(e => e.Message)) : ex.Message);
         }
     }
 

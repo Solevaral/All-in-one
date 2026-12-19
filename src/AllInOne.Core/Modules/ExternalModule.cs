@@ -5,6 +5,8 @@ using AllInOne.Core.HostLink;
 using AllInOne.Core.Processes;
 using AllInOne.Sdk;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core.Modules;
 
 /// <summary>
@@ -25,7 +27,7 @@ public sealed class ExternalModule(ModuleContext context) : ModuleBase(context)
 
     private ModuleManifest M => Context.Manifest;
 
-    private string ExePath => Context.Resolve(M.Run?.Exe ?? throw new InvalidOperationException("В module.json не задан run.exe"));
+    private string ExePath => Context.Resolve(M.Run?.Exe ?? throw new InvalidOperationException(Tr("В module.json не задан run.exe")));
 
     private string PipeName => M.Ipc?.Pipe ?? HostLinkProtocol.PipeName(M.Id);
 
@@ -44,7 +46,7 @@ public sealed class ExternalModule(ModuleContext context) : ModuleBase(context)
             var actions = new List<ModuleAction>();
             if (UsesIpc && _link is { IsConnected: true })
             {
-                actions.Add(new ModuleAction("showWindow", "Открыть окно", () => CallQuietAsync(HostLinkProtocol.Methods.ShowWindow, null)));
+                actions.Add(new ModuleAction("showWindow", Tr("Открыть окно"), () => CallQuietAsync(HostLinkProtocol.Methods.ShowWindow, null)));
                 if (_hello is not null)
                 {
                     foreach (var a in _hello.Capabilities.Actions)
@@ -60,7 +62,7 @@ public sealed class ExternalModule(ModuleContext context) : ModuleBase(context)
 
     public override async Task StartAsync(CancellationToken ct)
     {
-        if (!Context.IsInstalled) throw new InvalidOperationException("Модуль не установлен.");
+        if (!Context.IsInstalled) throw new InvalidOperationException(Tr("Модуль не установлен."));
 
         await RefreshAsync(ct);
         if (Status.State == ModuleState.Running) return;
@@ -76,7 +78,7 @@ public sealed class ExternalModule(ModuleContext context) : ModuleBase(context)
 
         try
         {
-            using var _ = Process.Start(psi) ?? throw new InvalidOperationException("Процесс не запустился.");
+            using var _ = Process.Start(psi) ?? throw new InvalidOperationException(Tr("Процесс не запустился."));
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -147,17 +149,17 @@ public sealed class ExternalModule(ModuleContext context) : ModuleBase(context)
             while (!exited)
             {
                 var details = killed
-                    ? "Программа не завершилась даже принудительно."
+                    ? Tr("Программа не завершилась даже принудительно.")
                     : requested
-                        ? $"Программа не завершилась за {timeout.TotalSeconds:0} с после команды остановки."
-                        : "Программа не поддерживает бережную остановку или не отвечает.";
+                        ? Fmt($"Программа не завершилась за {timeout.TotalSeconds:0} с после команды остановки.")
+                        : Tr("Программа не поддерживает бережную остановку или не отвечает.");
                 var decision = await DecideForceStopAsync(details +
-                    " Принудительное завершение может оставить систему в изменённом состоянии (например, включённый системный прокси).", reason);
+                    Tr(" Принудительное завершение может оставить систему в изменённом состоянии (например, включённый системный прокси)."), reason);
 
                 if (decision == ForceStopDecision.Cancel)
                 {
                     SetStatus(ModuleState.Running, "Остановка отменена");
-                    throw new StopCancelledException($"Остановка «{M.Name}» отменена.");
+                    throw new StopCancelledException(Fmt($"Остановка «{M.Name}» отменена."));
                 }
 
                 if (decision == ForceStopDecision.Kill)
@@ -264,7 +266,7 @@ public sealed class ExternalModule(ModuleContext context) : ModuleBase(context)
                 {
                     // Нашего процесса нет, а программа работает — это отдельно установленная копия.
                     SetStatus(ModuleState.Error, "Запущена отдельная копия",
-                        $"«{M.Name}» запущен не из All in One: {foreign}. Закройте его, чтобы All in One мог управлять модулем.");
+                        Fmt($"«{M.Name}» запущен не из All in One: {foreign}. Закройте его, чтобы All in One мог управлять модулем."));
                     return;
                 }
                 if (_wasRunning && Status.State == ModuleState.Running)
@@ -400,7 +402,7 @@ public sealed class ExternalModule(ModuleContext context) : ModuleBase(context)
             using (p)
             {
                 var path = ProcessUtil.TryGetPath(p);
-                if (path is null) return $"{name} (процесс {p.Id})";
+                if (path is null) return Fmt($"{name} (процесс {p.Id})");
                 if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return path;
             }
         }

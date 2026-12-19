@@ -9,6 +9,7 @@ using AllInOne.Host.Interop;
 using AllInOne.Host.UI;
 using AllInOne.Sdk;
 using AllInOne.Ui;
+using static AllInOne.Core.HostText;
 
 namespace AllInOne.Host;
 
@@ -90,7 +91,7 @@ public partial class App : Application, IHostUi
         {
             Log.Error("Необработанная ошибка UI", ev.Exception);
             ev.Handled = true;
-            _ = Dialog.AlertAsync("All in One", "Ошибка: " + ev.Exception.Message);
+            _ = Dialog.AlertAsync("All in One", Tr("Ошибка: ") + ev.Exception.Message);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, ev) => Log.Error("Необработанная ошибка", ev.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, ev) => { Log.Error("Незамеченная ошибка задачи", ev.Exception); ev.SetObserved(); };
@@ -205,9 +206,9 @@ public partial class App : Application, IHostUi
         if (Arg("--dev-dialog") is { } dialogPath)
         {
             // Тот же диалог, что при выходе с работающими модулями.
-            _ = AllInOne.Ui.Dialog.ShowAsync("Выход из All in One",
-                "Запущены: zapret, TG WS Proxy, TryToCatchMe, magniF.\n\nОставленные модули продолжат работать, All in One подключится к ним при следующем запуске.",
-                "Остановить и выйти", "Выйти, оставив модули", "Отмена");
+            _ = AllInOne.Ui.Dialog.ShowAsync(Tr("Выход из All in One"),
+                Tr("Запущены: zapret, TG WS Proxy, TryToCatchMe, magniF.\n\nОставленные модули продолжат работать, All in One подключится к ним при следующем запуске."),
+                Tr("Остановить и выйти"), Tr("Выйти, оставив модули"), Tr("Отмена"));
             await Task.Delay(800);
             var dialog = Windows.OfType<AllInOne.Ui.Dialog>().First();
             DevScreenshots.Save(dialog, dialogPath);
@@ -325,14 +326,24 @@ public partial class App : Application, IHostUi
 
     // ---------- трей ----------
 
+    internal void SetLanguage(HostLanguage language)
+    {
+        if (Manager.Settings.Language == language) return;
+        Manager.Settings.Language = language;
+        Manager.Settings.Save();
+        HostText.Apply(language);
+        _window?.RefreshLanguage();
+        UpdateTray();
+    }
+
     private void UpdateTray()
     {
         if (_tray is null) return;
         var installed = Manager.Installed.ToList();
         var running = installed.Count(e => e.Module.Status.State == ModuleState.Running);
         var errors = installed.Count(e => e.Module.Status.State == ModuleState.Error);
-        var tip = $"All in One — работает {running} из {installed.Count}";
-        if (errors > 0) tip += $", ошибок: {errors}";
+        var tip = Fmt($"All in One — работает {running} из {installed.Count}");
+        if (errors > 0) tip += Fmt($", ошибок: {errors}");
         _tray.Update(tip, attention: errors > 0);
     }
 
@@ -340,7 +351,7 @@ public partial class App : Application, IHostUi
     {
         var menu = new ContextMenu { Placement = PlacementMode.MousePoint };
 
-        var open = new MenuItem { Header = "Открыть All in One", FontWeight = FontWeights.SemiBold };
+        var open = new MenuItem { Header = Tr("Открыть All in One"), FontWeight = FontWeights.SemiBold };
         open.Click += (_, _) => ShowMainWindow();
         menu.Items.Add(open);
 
@@ -368,7 +379,7 @@ public partial class App : Application, IHostUi
         }
 
         menu.Items.Add(new Separator());
-        var exit = new MenuItem { Header = "Выход" };
+        var exit = new MenuItem { Header = Tr("Выход") };
         exit.Click += (_, _) => _ = ExitAsync();
         menu.Items.Add(exit);
 
@@ -396,9 +407,9 @@ public partial class App : Application, IHostUi
         if (active.Count > 0 && Manager.Settings.OnExit == ExitBehavior.Ask)
         {
             var names = string.Join(", ", active.Select(a => a.Name));
-            var choice = await Dialog.ShowAsync("Выход из All in One",
-                $"Запущены: {names}.\n\nОставленные модули продолжат работать, All in One подключится к ним при следующем запуске.",
-                "Остановить и выйти", "Выйти, оставив модули", "Отмена");
+            var choice = await Dialog.ShowAsync(Tr("Выход из All in One"),
+                Fmt($"Запущены: {names}.\n\nОставленные модули продолжат работать, All in One подключится к ним при следующем запуске."),
+                Tr("Остановить и выйти"), Tr("Выйти, оставив модули"), Tr("Отмена"));
             if (choice is < 0 or 2) return;
             stopModules = choice == 0;
         }
@@ -412,7 +423,7 @@ public partial class App : Application, IHostUi
             }
             catch (Exception ex)
             {
-                var go = await Dialog.ConfirmAsync("Не все модули остановились", ex.Message + "\n\nВсё равно выйти?", "Выйти", "Остаться");
+                var go = await Dialog.ConfirmAsync(Tr("Не все модули остановились"), ex.Message + Tr("\n\nВсё равно выйти?"), Tr("Выйти"), Tr("Остаться"));
                 if (!go)
                 {
                     _exiting = false;
@@ -444,8 +455,8 @@ public partial class App : Application, IHostUi
 
     public async Task<ForceStopDecision> ConfirmForceStopAsync(string moduleName, string details)
     {
-        var choice = await Dialog.ShowAsync($"«{moduleName}» не отвечает", details,
-            "Подождать ещё", "Завершить принудительно", "Отменить");
+        var choice = await Dialog.ShowAsync(Fmt($"«{moduleName}» не отвечает"), details,
+            Tr("Подождать ещё"), Tr("Завершить принудительно"), Tr("Отменить"));
         return choice switch
         {
             0 => ForceStopDecision.Wait,

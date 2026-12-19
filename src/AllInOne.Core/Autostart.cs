@@ -3,6 +3,8 @@ using System.Security.Principal;
 using AllInOne.Core.Processes;
 using Microsoft.Win32;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core;
 
 /// <summary>
@@ -73,7 +75,7 @@ public static class HostAutostart
         try
         {
             var r = await Cli.RunAsync(Cli.System32("schtasks.exe"), ["/Create", "/TN", TaskName, "/XML", file, "/F"]);
-            if (!r.Ok) throw new InvalidOperationException("Планировщик задач отказал: " + r.All.Trim());
+            if (!r.Ok) throw new InvalidOperationException(Tr("Планировщик задач отказал: ") + r.All.Trim());
         }
         finally
         {

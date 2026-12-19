@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.Zapret;
 
 public enum GameFilterMode
@@ -106,7 +108,7 @@ public sealed partial class ZapretFiles(string root)
         }
         var command = BatStrategyParser.ParseCommand(text, vars);
         if (!SafeFile.Exists(EnginePath(command.Executable)))
-            throw new FileNotFoundException($"Для стратегии «{strategy}» нужен bin\\{command.Executable}.");
+            throw new FileNotFoundException(Fmt($"Для стратегии «{strategy}» нужен bin\\{command.Executable}."));
         return command;
     }
 
@@ -236,7 +238,7 @@ public sealed partial class ZapretFiles(string root)
         if (current == target) return;
 
         if (target == IpsetMode.Loaded && !HasIpsetBackup)
-            throw new InvalidOperationException("Загруженного списка нет — сначала нажмите «Обновить список IPSet».");
+            throw new InvalidOperationException(Tr("Загруженного списка нет — сначала нажмите «Обновить список IPSet»."));
         if (current == IpsetMode.Loaded) SafeFile.Move(IpsetFile, IpsetBackup);
 
         switch (target)
@@ -260,7 +262,7 @@ public sealed partial class ZapretFiles(string root)
     {
         var text = await http.GetStringAsync(IpsetUrl, ct);
         if (text.Split('\n').Count(l => l.Trim().Length > 0) < 10)
-            throw new InvalidDataException("Скачанный список IPSet подозрительно короткий — не применён.");
+            throw new InvalidDataException(Tr("Скачанный список IPSet подозрительно короткий — не применён."));
         ct.ThrowIfCancellationRequested();
         SafeFile.WriteText(IpsetFile, text.Replace("\r\n", "\n").Replace("\n", "\r\n"));
     }

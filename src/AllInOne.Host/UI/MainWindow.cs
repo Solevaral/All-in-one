@@ -10,6 +10,7 @@ using AllInOne.Core;
 using AllInOne.Core.Modules;
 using AllInOne.Host.UI.Pages;
 using AllInOne.Ui;
+using static AllInOne.Core.HostText;
 
 namespace AllInOne.Host.UI;
 
@@ -72,6 +73,12 @@ internal sealed class MainWindow : Window
         BuildNav();
     }
 
+    internal void RefreshLanguage()
+    {
+        BuildNav();
+        _page?.Refresh();
+    }
+
     private void OnEntriesChanged(object? sender, EventArgs e)
     {
         BuildNav();
@@ -105,24 +112,24 @@ internal sealed class MainWindow : Window
         brand.Children.Add(new Image { Source = BitmapFrame.Create(new Uri("pack://application:,,,/app.ico")), Width = 22, Height = 22, Margin = new Thickness(0, 0, 10, 0) });
         var titles = new StackPanel();
         titles.Children.Add(new TextBlock { Text = App.WindowTitle, FontSize = 16, FontWeight = FontWeights.SemiBold });
-        titles.Children.Add(new TextBlock { Text = "версия " + RuntimeInfo.HostVersionText, FontSize = 11, Foreground = UiKit.Brush("SubText") });
+        titles.Children.Add(new TextBlock { Text = Tr("версия ") + RuntimeInfo.HostVersionText, FontSize = 11, Foreground = UiKit.Brush("SubText") });
         brand.Children.Add(titles);
         _nav.Children.Add(brand);
 
-        _nav.Children.Add(NavItem("home", "Главная"));
+        _nav.Children.Add(NavItem("home", Tr("Главная")));
 
         var installed = Manager.Installed.ToList();
         if (installed.Count > 0)
         {
-            _nav.Children.Add(new TextBlock { Text = "МОДУЛИ", Style = UiKit.Style("SectionHeader"), Margin = new Thickness(12, 16, 0, 6) });
+            _nav.Children.Add(new TextBlock { Text = Tr("МОДУЛИ"), Style = UiKit.Style("SectionHeader"), Margin = new Thickness(12, 16, 0, 6) });
             foreach (var entry in installed) _nav.Children.Add(ModuleNavItem(entry));
         }
 
         _nav.Children.Add(new Border { Height = 1, Background = UiKit.Brush("CardStroke"), Margin = new Thickness(6, 14, 6, 10) });
-        _nav.Children.Add(NavItem("catalog", "Каталог"));
+        _nav.Children.Add(NavItem("catalog", Tr("Каталог")));
         var updates = Manager.Installed.Count(e => e.AvailableUpdate is not null);
-        _nav.Children.Add(NavItem("updates", updates > 0 ? $"Обновления  ·  {updates}" : "Обновления"));
-        _nav.Children.Add(NavItem("settings", "Настройки"));
+        _nav.Children.Add(NavItem("updates", updates > 0 ? Fmt($"Обновления  ·  {updates}") : Tr("Обновления")));
+        _nav.Children.Add(NavItem("settings", Tr("Настройки")));
     }
 
     private RadioButton NavItem(string key, string text)

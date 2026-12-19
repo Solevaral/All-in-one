@@ -1,3 +1,6 @@
+
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core;
 
 /// <summary>
@@ -57,9 +60,9 @@ public static class AppPaths
     {
         var problems = new List<string>();
         if (Root.Any(c => c > 127))
-            problems.Add("В пути есть не-латинские символы — zapret из такого пути не запустится.");
+            problems.Add(Tr("В пути есть не-латинские символы — zapret из такого пути не запустится."));
         if (Root.Contains("OneDrive", StringComparison.OrdinalIgnoreCase))
-            problems.Add("Папка в OneDrive — синхронизация блокирует файлы модулей.");
+            problems.Add(Tr("Папка в OneDrive — синхронизация блокирует файлы модулей."));
         return problems;
     }
 

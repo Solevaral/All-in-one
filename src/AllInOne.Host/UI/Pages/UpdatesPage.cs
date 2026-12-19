@@ -5,6 +5,8 @@ using AllInOne.Core.Install;
 using AllInOne.Core.Modules;
 using AllInOne.Ui;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Host.UI.Pages;
 
 /// <summary>Обновления модулей и самого All in One.</summary>
@@ -18,16 +20,16 @@ internal sealed class UpdatesPage : PageBase
     public override void Refresh()
     {
         Body.Children.Clear();
-        Body.Children.Add(UiKit.PageTitle("Обновления"));
+        Body.Children.Add(UiKit.PageTitle(Tr("Обновления")));
         Body.Children.Add(UiKit.Hint(Manager.Settings.LastUpdateCheck is { } t
-            ? "Последняя проверка: " + t.ToString("dd.MM HH:mm")
-            : "Проверки не было"));
+            ? Tr("Последняя проверка: ") + t.ToString("dd.MM HH:mm")
+            : Tr("Проверки не было")));
 
         var checking = _checking || Manager.IsCheckingUpdates;
         var pending = Manager.Installed.Where(e => e.AvailableUpdate is not null).ToList();
         Body.Children.Add(UiKit.Buttons(
-            UiKit.Button(checking ? "Проверка…" : "Проверить", () => _ = CheckAsync()).With(b => b.IsEnabled = !checking),
-            UiKit.AccentButton($"Обновить всё ({pending.Count})", () => _ = UpdateAllAsync(pending)).With(b => b.IsEnabled = pending.Count > 0 && !checking)));
+            UiKit.Button(checking ? Tr("Проверка…") : Tr("Проверить"), () => _ = CheckAsync()).With(b => b.IsEnabled = !checking),
+            UiKit.AccentButton(Fmt($"Обновить всё ({pending.Count})"), () => _ = UpdateAllAsync(pending)).With(b => b.IsEnabled = pending.Count > 0 && !checking)));
 
         // Недоступность источника — отдельной плашкой: версии ниже могут быть устаревшими.
         if (Manager.GitHub.LastError is { } sourceError)
@@ -40,10 +42,10 @@ internal sealed class UpdatesPage : PageBase
                 {
                     Children =
                     {
-                        new TextBlock { Text = "Источник обновлений недоступен", Foreground = UiKit.Brush("Warn"), FontWeight = FontWeights.SemiBold },
+                        new TextBlock { Text = Tr("Источник обновлений недоступен"), Foreground = UiKit.Brush("Warn"), FontWeight = FontWeights.SemiBold },
                         UiKit.Hint(sourceError.Message),
                         sourceError.Kind == AllInOne.Core.GitHub.GitHubErrorKind.RateLimit && !Manager.GitHub.UseWeb
-                            ? UiKit.Buttons(UiKit.AccentButton("Проверить другим способом", () => _ = CheckViaWebAsync()))
+                            ? UiKit.Buttons(UiKit.AccentButton(Tr("Проверить другим способом"), () => _ = CheckViaWebAsync()))
                             : new StackPanel(),
                     },
                 },
@@ -56,14 +58,14 @@ internal sealed class UpdatesPage : PageBase
         Body.Children.Add(UiKit.Section("All in One").With(s => s.Margin = new Thickness(2, 22, 0, 10)));
         var host = new StackPanel();
         host.Children.Add(UiKit.CardTitle($"All in One {RuntimeInfo.HostVersionText}"));
-        host.Children.Add(UiKit.Hint(RuntimeInfo.Flavor == BuildFlavor.Standalone ? "Сборка standalone" : "Сборка net9"));
+        host.Children.Add(UiKit.Hint(RuntimeInfo.Flavor == BuildFlavor.Standalone ? Tr("Сборка standalone") : Tr("Сборка net9")));
         if (_hostProgress is { } hp)
         {
             host.Children.Add(ProgressView(hp));
         }
         else if (Manager.HostUpdate is { } hu)
         {
-            host.Children.Add(UiKit.Text($"Доступна версия {hu.Version}."));
+            host.Children.Add(UiKit.Text(Fmt($"Доступна версия {hu.Version}.")));
             if (hu.Release.Body is { Length: > 0 } body)
             {
                 var changes = body.ReplaceLineEndings("\n").Split("\n---\n", 2)[0].Trim();
@@ -71,15 +73,15 @@ internal sealed class UpdatesPage : PageBase
                     host.Children.Add(UiKit.Text(changes.Replace("## ", "").Replace("\n- ", "\n• ")));
             }
             host.Children.Add(UiKit.Buttons(
-                UiKit.AccentButton($"Обновить до {hu.Version}", () => _ = UpdateHostAsync(hu)),
-                UiKit.Link("Изменения", () => UiKit.OpenUrl(hu.Release.HtmlUrl ?? "https://github.com/" + HostUpdater.Repo + "/releases"))));
+                UiKit.AccentButton(Fmt($"Обновить до {hu.Version}"), () => _ = UpdateHostAsync(hu)),
+                UiKit.Link(Tr("Изменения"), () => UiKit.OpenUrl(hu.Release.HtmlUrl ?? "https://github.com/" + HostUpdater.Repo + "/releases"))));
         }
         Body.Children.Add(new Border { Style = UiKit.Style("CardBorder"), Child = host });
 
         // ---- модули ----
-        Body.Children.Add(UiKit.Section("Модули").With(s => s.Margin = new Thickness(2, 10, 0, 10)));
+        Body.Children.Add(UiKit.Section(Tr("Модули")).With(s => s.Margin = new Thickness(2, 10, 0, 10)));
         var withReleases = Manager.Installed.Where(e => e.HasReleases).ToList();
-        if (withReleases.Count == 0) Body.Children.Add(UiKit.Hint("Нет установленных модулей с релизами."));
+        if (withReleases.Count == 0) Body.Children.Add(UiKit.Hint(Tr("Нет установленных модулей с релизами.")));
         foreach (var entry in withReleases) Body.Children.Add(BuildRow(entry));
     }
 
@@ -93,9 +95,9 @@ internal sealed class UpdatesPage : PageBase
         info.Children.Add(UiKit.CardTitle(entry.Name));
         var current = entry.Context.Manifest.Version ?? "?";
         info.Children.Add(UiKit.Hint(entry.AvailableUpdate is { } u
-            ? $"Установлена {current}, доступна {u}" + (entry.UserState.PendingUpdate is not null ? ", установится при следующем запуске All in One" : "")
-            : $"Установлена {current}, последняя"));
-        info.Children.Add(UiKit.Toggle("Обновлять автоматически", entry.UserState.AutoUpdate, on =>
+            ? Fmt($"Установлена {current}, доступна {u}") + (entry.UserState.PendingUpdate is not null ? Tr(", установится при следующем запуске All in One") : "")
+            : Fmt($"Установлена {current}, последняя")));
+        info.Children.Add(UiKit.Toggle(Tr("Обновлять автоматически"), entry.UserState.AutoUpdate, on =>
         {
             entry.UserState.AutoUpdate = on;
             Manager.States.Save();
@@ -105,7 +107,7 @@ internal sealed class UpdatesPage : PageBase
 
         if (entry.AvailableUpdate is { } update)
         {
-            var button = UiKit.AccentButton($"Обновить до {update}", () => _ = ModuleOps.UpdateAsync(entry)).With(b =>
+            var button = UiKit.AccentButton(Fmt($"Обновить до {update}"), () => _ = ModuleOps.UpdateAsync(entry)).With(b =>
             {
                 b.IsEnabled = !entry.IsBusy;
                 b.VerticalAlignment = VerticalAlignment.Top;
@@ -135,7 +137,7 @@ internal sealed class UpdatesPage : PageBase
     /// <summary>Лимит API — проверка без него (версия со страницы релизов), после согласия пользователя.</summary>
     private async Task CheckViaWebAsync()
     {
-        if (await ModuleOps.OfferWebFallbackAsync("Проверка обновлений")) await CheckAsync();
+        if (await ModuleOps.OfferWebFallbackAsync(Tr("Проверка обновлений"))) await CheckAsync();
     }
 
     private static async Task UpdateAllAsync(List<ModuleEntry> entries)
@@ -143,13 +145,13 @@ internal sealed class UpdatesPage : PageBase
         var running = entries.Where(e => e.Module.Status.IsActive).Select(e => e.Name).ToList();
         if (running.Count > 0)
         {
-            var go = await Dialog.ConfirmAsync("Обновить всё?",
-                $"Запущенные модули ({string.Join(", ", running)}) будут остановлены, обновлены и запущены снова.", "Обновить");
+            var go = await Dialog.ConfirmAsync(Tr("Обновить всё?"),
+                Fmt($"Запущенные модули ({string.Join(", ", running)}) будут остановлены, обновлены и запущены снова."), Tr("Обновить"));
             if (!go) return;
         }
         foreach (var entry in entries)
         {
-            await ModuleOps.WithProgressAsync(entry, p => Manager.UpdateAsync(entry, p), $"«{entry.Name}» не обновился");
+            await ModuleOps.WithProgressAsync(entry, p => Manager.UpdateAsync(entry, p), Fmt($"«{entry.Name}» не обновился"));
         }
     }
 
@@ -159,18 +161,18 @@ internal sealed class UpdatesPage : PageBase
     /// </summary>
     private async Task UpdateHostAsync(ReleaseChoice choice)
     {
-        var go = await Dialog.ConfirmAsync($"Обновить All in One до {choice.Version}?",
-            "All in One закроется и запустится после установки. Модули продолжат работать.", "Обновить");
+        var go = await Dialog.ConfirmAsync(Fmt($"Обновить All in One до {choice.Version}?"),
+            Tr("All in One закроется и запустится после установки. Модули продолжат работать."), Tr("Обновить"));
         if (!go) return;
 
-        _hostProgress = new InstallProgress("Скачивание…", 0);
+        _hostProgress = new InstallProgress(Tr("Скачивание…"), 0);
         Refresh();
         await UiKit.RunAsync(async () =>
         {
             try
             {
                 var setup = await new HostUpdater(Manager.GitHub).DownloadAsync(choice,
-                    new Progress<double>(f => { _hostProgress = new InstallProgress("Скачивание…", f); Refresh(); }), CancellationToken.None);
+                    new Progress<double>(f => { _hostProgress = new InstallProgress(Tr("Скачивание…"), f); Refresh(); }), CancellationToken.None);
                 HostUpdater.LaunchSetup(setup);
                 await App.Current.ShutdownHostAsync();
             }
@@ -179,6 +181,6 @@ internal sealed class UpdatesPage : PageBase
                 _hostProgress = null;
                 Refresh();
             }
-        }, "All in One не обновился");
+        }, Tr("All in One не обновился"));
     }
 }

@@ -1,3 +1,6 @@
+
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.ShutdownTimer;
 
 public enum PowerAction
@@ -37,11 +40,11 @@ public sealed class TimerState
 
     public static string Title(PowerAction action) => action switch
     {
-        PowerAction.Shutdown => "Выключение",
-        PowerAction.Restart => "Перезагрузка",
-        PowerAction.Sleep => "Сон",
-        PowerAction.Hibernate => "Гибернация",
-        PowerAction.LogOff => "Выход из системы",
+        PowerAction.Shutdown => Tr("Выключение"),
+        PowerAction.Restart => Tr("Перезагрузка"),
+        PowerAction.Sleep => Tr("Сон"),
+        PowerAction.Hibernate => Tr("Гибернация"),
+        PowerAction.LogOff => Tr("Выход из системы"),
         _ => action.ToString(),
     };
 

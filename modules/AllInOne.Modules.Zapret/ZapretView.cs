@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Shapes;
 using AllInOne.Sdk;
 using AllInOne.Ui;
+using static AllInOne.Core.HostText;
 
 namespace AllInOne.Modules.Zapret;
 
@@ -64,13 +65,13 @@ internal sealed class ZapretView : UserControl
             return;
         }
         _conflictCard.Content = UiKit.Card(
-            UiKit.Section("Отдельная копия zapret"),
-            UiKit.Hint($"Zapret запускает служба Windows «{service}». Пока она работает, zapret из All in One не запустится."),
-            UiKit.Buttons(UiKit.AccentButton($"Удалить службу «{service}»", () => _ = UiKit.RunAsync(async () =>
+            UiKit.Section(Tr("Отдельная копия zapret")),
+            UiKit.Hint(Fmt($"Zapret запускает служба Windows «{service}». Пока она работает, zapret из All in One не запустится.")),
+            UiKit.Buttons(UiKit.AccentButton(Fmt($"Удалить службу «{service}»"), () => _ = UiKit.RunAsync(async () =>
             {
-                var go = await Dialog.ConfirmAsync($"Удалить службу «{service}»?",
-                    "Служба будет остановлена и удалена, её процесс zapret завершён. Файлы той программы останутся на диске.",
-                    "Удалить", "Отмена");
+                var go = await Dialog.ConfirmAsync(Fmt($"Удалить службу «{service}»?"),
+                    Tr("Служба будет остановлена и удалена, её процесс zapret завершён. Файлы той программы останутся на диске."),
+                    Tr("Удалить"), Tr("Отмена"));
                 if (!go) return;
                 await _module.RemoveForeignServiceAsync(service, CancellationToken.None);
                 await _module.RefreshAsync(CancellationToken.None);
@@ -116,8 +117,8 @@ internal sealed class ZapretView : UserControl
     {
         _restartBanner.Content = NeedsRestart
             ? UiKit.Card(
-                UiKit.Text("Изменения применятся после перезапуска zapret."),
-                UiKit.Buttons(UiKit.AccentButton("Перезапустить сейчас", () => _ = RestartAsync())))
+                UiKit.Text(Tr("Изменения применятся после перезапуска zapret.")),
+                UiKit.Buttons(UiKit.AccentButton(Tr("Перезапустить сейчас"), () => _ = RestartAsync())))
             : null;
     }
 
@@ -127,7 +128,7 @@ internal sealed class ZapretView : UserControl
         {
             await _module.StopAsync(StopReason.Restart, CancellationToken.None);
             await _module.StartAsync(CancellationToken.None);
-        }, "zapret не перезапустился");
+        }, Tr("zapret не перезапустился"));
         _pendingRestart = false;
         _argsTouched = false;
         BuildRestartBanner();
@@ -140,10 +141,10 @@ internal sealed class ZapretView : UserControl
         var strategies = _module.Files.Strategies();
         var current = _module.CurrentStrategy;
         var panel = new StackPanel();
-        panel.Children.Add(UiKit.Section("Стратегия"));
-        panel.Children.Add(UiKit.Hint("Подбор стратегии под провайдера — тестами внизу страницы."));
+        panel.Children.Add(UiKit.Section(Tr("Стратегия")));
+        panel.Children.Add(UiKit.Hint(Tr("Подбор стратегии под провайдера — тестами внизу страницы.")));
 
-        panel.Children.Add(UiKit.Row("Стратегия", UiKit.Combo(strategies.Select(s => (s, s)), current ?? "", s =>
+        panel.Children.Add(UiKit.Row(Tr("Стратегия"), UiKit.Combo(strategies.Select(s => (s, s)), current ?? "", s =>
         {
             _module.Settings.Strategy = s;
             _module.SaveSettings();
@@ -151,7 +152,7 @@ internal sealed class ZapretView : UserControl
         })));
 
         var modes = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (mode, title) in new[] { (RunMode.Process, "Процесс"), (RunMode.Service, "Служба Windows") })
+        foreach (var (mode, title) in new[] { (RunMode.Process, Tr("Процесс")), (RunMode.Service, Tr("Служба Windows")) })
         {
             var rb = new RadioButton { Content = title, Style = UiKit.Style("Segment"), GroupName = "zapret-mode", IsChecked = _module.Settings.Mode == mode };
             rb.Checked += (_, _) =>
@@ -164,55 +165,55 @@ internal sealed class ZapretView : UserControl
             };
             modes.Children.Add(rb);
         }
-        panel.Children.Add(UiKit.Row("Режим запуска", new Border { Style = UiKit.Style("SegmentHost"), HorizontalAlignment = HorizontalAlignment.Left, Child = modes }));
+        panel.Children.Add(UiKit.Row(Tr("Режим запуска"), new Border { Style = UiKit.Style("SegmentHost"), HorizontalAlignment = HorizontalAlignment.Left, Child = modes }));
         panel.Children.Add(UiKit.Hint(_module.Settings.Mode == RunMode.Service
-            ? "Служба Windows «zapret»: работает без All in One, стартует вместе с Windows (как Install Service в service.bat). «Остановить» переводит службу на ручной запуск, «Запустить» возвращает автозапуск."
-            : "Zapret запускает All in One. Запуск при входе в Windows — автозапуск All in One и галочка «Запускать вместе с All in One»."));
+            ? Tr("Служба Windows «zapret»: работает без All in One, стартует вместе с Windows (как Install Service в service.bat). «Остановить» переводит службу на ручной запуск, «Запустить» возвращает автозапуск.")
+            : Tr("Zapret запускает All in One. Запуск при входе в Windows — автозапуск All in One и галочка «Запускать вместе с All in One».")));
 
         panel.Children.Add(UiKit.Buttons(
-            UiKit.Button("Запустить в окне (отладка)", () => _ = UiKit.RunAsync(async () =>
+            UiKit.Button(Tr("Запустить в окне (отладка)"), () => _ = UiKit.RunAsync(async () =>
             {
                 if (_module.Status.IsActive) await _module.StopAsync(StopReason.Restart, CancellationToken.None);
                 _module.RunInConsole();
-            }), tooltip: "winws в видимой консоли с выводом ошибок. Закрытие окна останавливает winws."),
-            UiKit.Button("Удалить службу Windows", () => _ = UiKit.RunAsync(async () =>
+            }), tooltip: Tr("winws в видимой консоли с выводом ошибок. Закрытие окна останавливает winws.")),
+            UiKit.Button(Tr("Удалить службу Windows"), () => _ = UiKit.RunAsync(async () =>
             {
                 if (ZapretModule.ReadServiceImagePath() is not { } image)
                 {
-                    await Dialog.AlertAsync("Служба zapret", "Служба не установлена.");
+                    await Dialog.AlertAsync(Tr("Служба zapret"), Tr("Служба не установлена."));
                     return;
                 }
                 // Чужая служба (zapret, установленный отдельно) — удаляем только с явного согласия.
                 var own = _module.IsOurService();
-                var go = await Dialog.ConfirmAsync("Удалить службу «zapret»?",
+                var go = await Dialog.ConfirmAsync(Tr("Удалить службу «zapret»?"),
                     own
-                        ? "Служба будет остановлена и удалена."
-                        : $"Служба установлена не этим модулем, а из другой папки:\n{image}\n\nСлужба будет остановлена и удалена, файлы той копии zapret останутся.",
-                    "Удалить", "Отмена");
+                        ? Tr("Служба будет остановлена и удалена.")
+                        : Fmt($"Служба установлена не этим модулем, а из другой папки:\n{image}\n\nСлужба будет остановлена и удалена, файлы той копии zapret останутся."),
+                    Tr("Удалить"), Tr("Отмена"));
                 if (!go) return;
                 await _module.RemoveServiceAsync(CancellationToken.None);
                 await _module.RefreshAsync(CancellationToken.None);
             })),
-            UiKit.Button("Папка zapret", () => UiKit.OpenFolder(_module.Files.Root))));
+            UiKit.Button(Tr("Папка zapret"), () => UiKit.OpenFolder(_module.Files.Root))));
 
         _strategyCard.Content = UiKit.Card(panel);
     }
 
     // ---------- ошибки файлов ----------
 
-    private void BuildStrategy() => SafeCard(_strategyCard, "Стратегия", BuildStrategyCore);
+    private void BuildStrategy() => SafeCard(_strategyCard, Tr("Стратегия"), BuildStrategyCore);
 
-    private void BuildGames() => SafeCard(_gamesCard, "Игры", BuildGamesCore);
+    private void BuildGames() => SafeCard(_gamesCard, Tr("Игры"), BuildGamesCore);
 
     private void BuildGameFilter() => SafeCard(_gameCard, "Game Filter", BuildGameFilterCore);
 
     private void BuildIpset() => SafeCard(_ipsetCard, "IPSet", BuildIpsetCore);
 
-    private void BuildLists() => SafeCard(_listsCard, "Мои списки", BuildListsCore);
+    private void BuildLists() => SafeCard(_listsCard, Tr("Мои списки"), BuildListsCore);
 
-    private void BuildFakes() => SafeCard(_fakesCard, "Фейки", BuildFakesCore);
+    private void BuildFakes() => SafeCard(_fakesCard, Tr("Фейки"), BuildFakesCore);
 
-    private void BuildDiagnostics() => SafeCard(_diagCard, "Диагностика", BuildDiagnosticsCore);
+    private void BuildDiagnostics() => SafeCard(_diagCard, Tr("Диагностика"), BuildDiagnosticsCore);
 
     /// <summary>
     /// Строит карточку; если файлы zapret не читаются (нет файла, нет доступа, занят антивирусом),
@@ -229,7 +230,7 @@ internal sealed class ZapretView : UserControl
             target.Content = UiKit.Card(
                 UiKit.Section(title),
                 UiKit.Text(ex.Message).With(t => t.Foreground = UiKit.Brush("Bad")),
-                UiKit.Buttons(UiKit.Button("Повторить", () => SafeCard(target, title, build))));
+                UiKit.Buttons(UiKit.Button(Tr("Повторить"), () => SafeCard(target, title, build))));
         }
     }
 
@@ -249,16 +250,16 @@ internal sealed class ZapretView : UserControl
         var enabled = games.Games.Where(g => games.IsOn(now, g)).ToList();
 
         var panel = new StackPanel();
-        panel.Children.Add(UiKit.Section("Игры"));
+        panel.Children.Add(UiKit.Section(Tr("Игры")));
         panel.Children.Add(UiKit.Hint(
-            "Фикс выставляет Game Filter и IPSet и добавляет адреса в IPSet и «Мои списки». При отключении удаляются только добавленные фиксом строки. " +
-            "Работа игры не гарантирована: блокировки различаются у провайдеров и меняются. " +
-            "Рассчитано на стандартные настройки VPN-клиента: TryToCatchMe в режиме системного прокси, без TUN."));
+            Tr("Фикс выставляет Game Filter и IPSet и добавляет адреса в IPSet и «Мои списки». При отключении удаляются только добавленные фиксом строки. ") +
+            Tr("Работа игры не гарантирована: блокировки различаются у провайдеров и меняются. ") +
+            Tr("Рассчитано на стандартные настройки VPN-клиента: TryToCatchMe в режиме системного прокси, без TUN.")));
 
         var summary = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         if (enabled.Count > 0)
         {
-            var show = UiKit.Link("Все включённые", () => _ = ShowGamesDialogAsync(true));
+            var show = UiKit.Link(Tr("Все включённые"), () => _ = ShowGamesDialogAsync(true));
             DockPanel.SetDock(show, Dock.Right);
             summary.Children.Add(show);
         }
@@ -266,7 +267,7 @@ internal sealed class ZapretView : UserControl
         if (enabled.Count > 2) preview += $"  +{enabled.Count - 2}";
         summary.Children.Add(new TextBlock
         {
-            Text = $"Включено {enabled.Count} из {games.Games.Count}" + (preview.Length == 0 ? "" : $"   ·   {preview}"),
+            Text = Fmt($"Включено {enabled.Count} из {games.Games.Count}") + (preview.Length == 0 ? "" : $"   ·   {preview}"),
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 8, 0),
@@ -275,12 +276,12 @@ internal sealed class ZapretView : UserControl
         panel.Children.Add(summary);
 
         panel.Children.Add(UiKit.Buttons(
-            UiKit.AccentButton("Выбрать игры…", () => _ = ShowGamesDialogAsync()),
-            UiKit.Button("Обновить список", () => _ = UiKit.RunAsync(async () =>
+            UiKit.AccentButton(Tr("Выбрать игры…"), () => _ = ShowGamesDialogAsync()),
+            UiKit.Button(Tr("Обновить список"), () => _ = UiKit.RunAsync(async () =>
             {
                 await _module.Games.RefreshAsync(_module.Http, force: true, CancellationToken.None);
                 BuildGames();
-            }), tooltip: "Список игр загружается с GitHub сам, не чаще раза в 6 часов.")));
+            }), tooltip: Tr("Список игр загружается с GitHub сам, не чаще раза в 6 часов."))));
 
         _gamesCard.Content = UiKit.Card(panel);
 
@@ -315,7 +316,7 @@ internal sealed class ZapretView : UserControl
             Margin = new Thickness(8, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = System.Windows.Input.Cursors.Hand,
-            ToolTip = "Справка",
+            ToolTip = Tr("Справка"),
             Child = mark,
         };
         circle.MouseEnter += (_, _) => { circle.BorderBrush = UiKit.Brush("Accent"); mark.Foreground = UiKit.Brush("Accent"); };
@@ -337,8 +338,8 @@ internal sealed class ZapretView : UserControl
             if (!on && games.IsManual(ZapretGames.Read(_module.Files), game))
             {
                 var remove = await Dialog.ConfirmAsync(game.Name,
-                    "Строки и режимы этого фикса прописаны вручную. Убрать их? Game Filter и IPSet станут «выключен», если их не требуют другие фиксы.",
-                    "Убрать", "Оставить");
+                    Tr("Строки и режимы этого фикса прописаны вручную. Убрать их? Game Filter и IPSet станут «выключен», если их не требуют другие фиксы."),
+                    Tr("Убрать"), Tr("Оставить"));
                 if (!remove) return;
                 games.RemoveManual(_module.Files, game);
             }
@@ -351,7 +352,7 @@ internal sealed class ZapretView : UserControl
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
         {
-            await Dialog.AlertAsync("Игры", ex.Message);
+            await Dialog.AlertAsync(Tr("Игры"), ex.Message);
         }
         finally
         {
@@ -376,11 +377,11 @@ internal sealed class ZapretView : UserControl
         };
         var counter = UiKit.Hint("");
         counter.VerticalAlignment = VerticalAlignment.Center;
-        var active = new CheckBox { Content = "Только включённые", IsChecked = onlyEnabled,
+        var active = new CheckBox { Content = Tr("Только включённые"), IsChecked = onlyEnabled,
             VerticalAlignment = VerticalAlignment.Center, Foreground = UiKit.Brush("Text") };
         var page = 0;
-        var previous = new Button { Content = "‹", ToolTip = "Предыдущая страница", MinWidth = 34 };
-        var next = new Button { Content = "›", ToolTip = "Следующая страница", MinWidth = 34 };
+        var previous = new Button { Content = "‹", ToolTip = Tr("Предыдущая страница"), MinWidth = 34 };
+        var next = new Button { Content = "›", ToolTip = Tr("Следующая страница"), MinWidth = 34 };
         previous.Click += (_, _) => { page--; Fill(); };
         next.Click += (_, _) => { page++; Fill(); };
         var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -417,10 +418,10 @@ internal sealed class ZapretView : UserControl
             page = range.Page;
             previous.IsEnabled = range.Start > 0;
             next.IsEnabled = range.End < shown.Count;
-            counter.Text = shown.Count == 0 ? "0 игр" : $"{range.Start + 1}–{range.End} из {shown.Count}";
+            counter.Text = shown.Count == 0 ? Tr("0 игр") : Fmt($"{range.Start + 1}–{range.End} из {shown.Count}");
             foreach (var game in shown.Skip(range.Start).Take(range.End - range.Start))
             {
-                var manual = games.IsManual(now, game) ? " · вручную" : "";
+                var manual = games.IsManual(now, game) ? Tr(" · вручную") : "";
                 var row = new DockPanel { ToolTip = game.Note, Margin = new Thickness(0, 2, 0, 2) };
                 var help = HelpButton(game);
                 DockPanel.SetDock(help, Dock.Right);
@@ -436,7 +437,7 @@ internal sealed class ZapretView : UserControl
                 row.Children.Add(toggle);
                 list.Children.Add(row);
             }
-            if (shown.Count == 0) list.Children.Add(UiKit.Hint("Ничего не найдено. Измените поиск или фильтр."));
+            if (shown.Count == 0) list.Children.Add(UiKit.Hint(Tr("Ничего не найдено. Измените поиск или фильтр.")));
         }
 
         search.TextChanged += (_, _) => { page = 0; Fill(); };
@@ -447,7 +448,7 @@ internal sealed class ZapretView : UserControl
         extra.Children.Add(search);
         extra.Children.Add(bar);
         extra.Children.Add(scroll);
-        await Dialog.ShowAsync("Игры", "Поиск по названию. Изменения применяются сразу. Справка — «?».", extra, "Готово");
+        await Dialog.ShowAsync(Tr("Игры"), Tr("Поиск по названию. Изменения применяются сразу. Справка — «?»."), extra, Tr("Готово"));
     }
 
     private async Task ToggleInDialogAsync(GameFix game, bool on, Action refill)
@@ -473,7 +474,7 @@ internal sealed class ZapretView : UserControl
 
         var panel = new StackPanel();
         panel.Children.Add(UiKit.Section("Game Filter"));
-        panel.Children.Add(UiKit.Hint("Обход для игр: обработка портов выше 1024. Нагружает систему, возможны конфликты с античитами."));
+        panel.Children.Add(UiKit.Hint(Tr("Обход для игр: обработка портов выше 1024. Нагружает систему, возможны конфликты с античитами.")));
         // Режим и порты применяются сразу, без кнопки: запись в файл и предложение перезапустить zapret.
         void Apply(GameFilter next)
         {
@@ -495,7 +496,7 @@ internal sealed class ZapretView : UserControl
             var valid = ZapretFiles.ValidateRange(box.Text);
             if (valid is null)
             {
-                _ = Dialog.AlertAsync("Game Filter", "Неверные порты: числа от 1 до 65535, диапазоны через дефис, разделитель — запятая.");
+                _ = Dialog.AlertAsync("Game Filter", Tr("Неверные порты: числа от 1 до 65535, диапазоны через дефис, разделитель — запятая."));
                 box.Text = isTcp ? current.TcpRange : current.UdpRange;
                 return;
             }
@@ -509,12 +510,12 @@ internal sealed class ZapretView : UserControl
         tcp.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) ApplyPorts(tcp, true); };
         udp.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) ApplyPorts(udp, false); };
 
-        panel.Children.Add(UiKit.Row("Режим", UiKit.Combo(
-            [(GameFilterMode.Disabled, "выключен"), (GameFilterMode.All, "TCP и UDP"), (GameFilterMode.Tcp, "только TCP"), (GameFilterMode.Udp, "только UDP")],
+        panel.Children.Add(UiKit.Row(Tr("Режим"), UiKit.Combo(
+            [(GameFilterMode.Disabled, Tr("выключен")), (GameFilterMode.All, Tr("TCP и UDP")), (GameFilterMode.Tcp, Tr("только TCP")), (GameFilterMode.Udp, Tr("только UDP"))],
             mode, m => Apply(_module.Files.ReadGameFilter() with { Mode = m }))));
-        panel.Children.Add(UiKit.Row("Порты TCP", tcp));
-        panel.Children.Add(UiKit.Row("Порты UDP", udp));
-        panel.Children.Add(UiKit.Row("", UiKit.Hint("Формат: 1024-65535 или 1024-1934,1936-65535. Порты применяются по Enter или при переходе к другому полю.")));
+        panel.Children.Add(UiKit.Row(Tr("Порты TCP"), tcp));
+        panel.Children.Add(UiKit.Row(Tr("Порты UDP"), udp));
+        panel.Children.Add(UiKit.Row("", UiKit.Hint(Tr("Формат: 1024-65535 или 1024-1934,1936-65535. Порты применяются по Enter или при переходе к другому полю."))));
         _gameCard.Content = UiKit.Card(panel);
     }
 
@@ -526,10 +527,10 @@ internal sealed class ZapretView : UserControl
         var current = files.ReadIpsetMode();
         var panel = new StackPanel();
         panel.Children.Add(UiKit.Section("IPSet"));
-        panel.Children.Add(UiKit.Hint("Обход по списку IP-адресов."));
+        panel.Children.Add(UiKit.Hint(Tr("Обход по списку IP-адресов.")));
 
         var modes = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (mode, title) in new[] { (IpsetMode.None, "Выключен"), (IpsetMode.Loaded, "По списку"), (IpsetMode.Any, "Все адреса") })
+        foreach (var (mode, title) in new[] { (IpsetMode.None, Tr("Выключен")), (IpsetMode.Loaded, Tr("По списку")), (IpsetMode.Any, Tr("Все адреса")) })
         {
             var rb = new RadioButton { Content = title, Style = UiKit.Style("Segment"), GroupName = "ipset", IsChecked = current == mode };
             rb.Checked += (_, _) =>
@@ -548,11 +549,11 @@ internal sealed class ZapretView : UserControl
             };
             modes.Children.Add(rb);
         }
-        panel.Children.Add(UiKit.Row("Режим", new Border { Style = UiKit.Style("SegmentHost"), HorizontalAlignment = HorizontalAlignment.Left, Child = modes }));
+        panel.Children.Add(UiKit.Row(Tr("Режим"), new Border { Style = UiKit.Style("SegmentHost"), HorizontalAlignment = HorizontalAlignment.Left, Child = modes }));
         if (current == IpsetMode.Any)
-            panel.Children.Add(UiKit.Hint("«Все адреса» обрабатывает весь трафик на отслеживаемых портах, включая сайты без блокировок."));
+            panel.Children.Add(UiKit.Hint(Tr("«Все адреса» обрабатывает весь трафик на отслеживаемых портах, включая сайты без блокировок.")));
 
-        panel.Children.Add(UiKit.Buttons(UiKit.Button("Обновить список IPSet", () => _ = UiKit.RunAsync(async () =>
+        panel.Children.Add(UiKit.Buttons(UiKit.Button(Tr("Обновить список IPSet"), () => _ = UiKit.RunAsync(async () =>
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("AllInOne");
@@ -561,7 +562,7 @@ internal sealed class ZapretView : UserControl
             BuildGames();
             Changed();
             BuildIpset();
-        }, "Список не обновлён"), tooltip: "Список из репозитория Flowseal, режим «По списку».")));
+        }, Tr("Список не обновлён")), tooltip: Tr("Список из репозитория Flowseal, режим «По списку»."))));
         _ipsetCard.Content = UiKit.Card(panel);
     }
 
@@ -572,9 +573,9 @@ internal sealed class ZapretView : UserControl
         var files = _module.Files;
         var lists = new[]
         {
-            ("list-general-user.txt", "Свои домены для обхода"),
-            ("list-exclude-user.txt", "Домены-исключения"),
-            ("ipset-exclude-user.txt", "IP-исключения"),
+            ("list-general-user.txt", Tr("Свои домены для обхода")),
+            ("list-exclude-user.txt", Tr("Домены-исключения")),
+            ("ipset-exclude-user.txt", Tr("IP-исключения")),
         };
         var selected = lists[0].Item1;
         var editor = new TextBox
@@ -588,15 +589,15 @@ internal sealed class ZapretView : UserControl
         };
 
         var panel = new StackPanel();
-        panel.Children.Add(UiKit.Section("Мои списки"));
-        panel.Children.Add(UiKit.Hint("Один домен или адрес на строку. Поддомены включаются автоматически, «^» в начале — точное совпадение. Сохраняются при обновлениях."));
-        panel.Children.Add(UiKit.Row("Список", UiKit.Combo(lists.Select(l => (l.Item1, l.Item2)), selected, name =>
+        panel.Children.Add(UiKit.Section(Tr("Мои списки")));
+        panel.Children.Add(UiKit.Hint(Tr("Один домен или адрес на строку. Поддомены включаются автоматически, «^» в начале — точное совпадение. Сохраняются при обновлениях.")));
+        panel.Children.Add(UiKit.Row(Tr("Список"), UiKit.Combo(lists.Select(l => (l.Item1, l.Item2)), selected, name =>
         {
             selected = name;
             editor.Text = files.ReadUserList(name);
         })));
         panel.Children.Add(editor);
-        panel.Children.Add(UiKit.Buttons(UiKit.AccentButton("Сохранить список", () =>
+        panel.Children.Add(UiKit.Buttons(UiKit.AccentButton(Tr("Сохранить список"), () =>
         {
             files.EnsureUserLists();
             files.WriteUserList(selected, editor.Text);
@@ -613,13 +614,13 @@ internal sealed class ZapretView : UserControl
         var files = _module.Files;
         var candidates = files.FakeCandidates();
         var panel = new StackPanel();
-        panel.Children.Add(UiKit.Section("Активные фейки"));
-        panel.Children.Add(UiKit.Hint("Заготовленный пакет для голосовых каналов Discord и для игр."));
-        foreach (var (active, title) in new[] { ("ACTIVE_DISCORD_UDP.bin", "Discord (UDP)"), ("ACTIVE_GAME_UDP.bin", "Игры (UDP)") })
+        panel.Children.Add(UiKit.Section(Tr("Активные фейки")));
+        panel.Children.Add(UiKit.Hint(Tr("Заготовленный пакет для голосовых каналов Discord и для игр.")));
+        foreach (var (active, title) in new[] { ("ACTIVE_DISCORD_UDP.bin", "Discord (UDP)"), ("ACTIVE_GAME_UDP.bin", Tr("Игры (UDP)")) })
         {
             var current = files.CurrentFake(active) ?? "";
             var items = candidates.Select(c => (c, c)).ToList();
-            if (current == "") items.Insert(0, ("", "(свой файл)"));
+            if (current == "") items.Insert(0, ("", Tr("(свой файл)")));
             panel.Children.Add(UiKit.Row(title, UiKit.Combo(items, current, c =>
             {
                 if (c == "") return;
@@ -635,8 +636,8 @@ internal sealed class ZapretView : UserControl
     private void BuildDiagnosticsCore()
     {
         var panel = new StackPanel();
-        panel.Children.Add(UiKit.Section("Диагностика"));
-        panel.Children.Add(UiKit.Hint("Проверки из service.bat: службы, драйвер, прокси, конфликтующие программы, DoH."));
+        panel.Children.Add(UiKit.Section(Tr("Диагностика")));
+        panel.Children.Add(UiKit.Hint(Tr("Проверки из service.bat: службы, драйвер, прокси, конфликтующие программы, DoH.")));
 
         if (_checks is not null)
         {
@@ -644,14 +645,14 @@ internal sealed class ZapretView : UserControl
         }
 
         panel.Children.Add(UiKit.Buttons(
-            UiKit.Button(_diagRunning ? "Проверка…" : "Проверить", () => _ = RunDiagnosticsAsync()).With(b => b.IsEnabled = !_diagRunning),
-            UiKit.Button("Очистить кэш Discord", () =>
+            UiKit.Button(_diagRunning ? Tr("Проверка…") : Tr("Проверить"), () => _ = RunDiagnosticsAsync()).With(b => b.IsEnabled = !_diagRunning),
+            UiKit.Button(Tr("Очистить кэш Discord"), () =>
             {
                 var n = ZapretDiagnostics.ClearDiscordCache();
-                _ = Dialog.AlertAsync("Кэш Discord", n > 0 ? $"Очищено папок: {n}. Нужен перезапуск Discord." : "Кэш не найден или занят запущенным Discord.");
+                _ = Dialog.AlertAsync(Tr("Кэш Discord"), n > 0 ? Fmt($"Очищено папок: {n}. Нужен перезапуск Discord.") : Tr("Кэш не найден или занят запущенным Discord."));
             }),
-            UiKit.Button("Запустить тесты стратегий", () => _ = RunTestsAsync(),
-                tooltip: "utils\\test zapret.ps1: перебор стратегий с проверкой доступности сайтов, в окне PowerShell.")));
+            UiKit.Button(Tr("Запустить тесты стратегий"), () => _ = RunTestsAsync(),
+                tooltip: Tr("utils\\test zapret.ps1: перебор стратегий с проверкой доступности сайтов, в окне PowerShell."))));
 
         _diagCard.Content = UiKit.Card(panel);
     }
@@ -677,7 +678,7 @@ internal sealed class ZapretView : UserControl
         grid.Children.Add(text);
         if (check.Fix is { } fix)
         {
-            var b = UiKit.Button(check.FixTitle ?? "Исправить", () => _ = UiKit.RunAsync(async () =>
+            var b = UiKit.Button(check.FixTitle ?? Tr("Исправить"), () => _ = UiKit.RunAsync(async () =>
             {
                 await fix();
                 await RunDiagnosticsAsync();
@@ -699,7 +700,7 @@ internal sealed class ZapretView : UserControl
         }
         catch (Exception ex)
         {
-            _checks = [new DiagnosticCheck("Диагностика", CheckLevel.Problem, ex.Message)];
+            _checks = [new DiagnosticCheck(Tr("Диагностика"), CheckLevel.Problem, ex.Message)];
         }
         finally
         {
@@ -713,13 +714,13 @@ internal sealed class ZapretView : UserControl
         var script = System.IO.Path.Combine(_module.Files.Utils, "test zapret.ps1");
         if (!System.IO.File.Exists(script))
         {
-            await Dialog.AlertAsync("Тесты", "В этой версии zapret нет utils\\test zapret.ps1.");
+            await Dialog.AlertAsync(Tr("Тесты"), Tr("В этой версии zapret нет utils\\test zapret.ps1."));
             return;
         }
         if (_module.Status.IsActive)
         {
-            var go = await Dialog.ConfirmAsync("Запустить тесты?",
-                "Тесты запускают стратегии по очереди, zapret будет остановлен.", "Остановить и запустить тесты");
+            var go = await Dialog.ConfirmAsync(Tr("Запустить тесты?"),
+                Tr("Тесты запускают стратегии по очереди, zapret будет остановлен."), Tr("Остановить и запустить тесты"));
             if (!go) return;
         }
         await UiKit.RunAsync(async () =>

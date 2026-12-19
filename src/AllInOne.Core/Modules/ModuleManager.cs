@@ -3,6 +3,8 @@ using AllInOne.Core.GitHub;
 using AllInOne.Core.Install;
 using AllInOne.Sdk;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core.Modules;
 
 /// <summary>Создаёт модуль нужного вида: adapter:zapret, builtin:shutdown-timer и т. п.</summary>
@@ -22,7 +24,7 @@ public sealed class ModuleEntry(ModuleContext context, ModuleBase module, Module
     public CatalogItem? CatalogItem { get; set; }
 
     public string Id => Context.Manifest.Id;
-    public string Name => Context.Manifest.Name;
+    public string Name => Context.Manifest.Id == "shutdown-timer" ? Tr(Context.Manifest.Name) : Context.Manifest.Name;
     public bool IsInstalled => Context.IsInstalled;
 
     /// <summary>Последняя версия в релизах, если она новее установленной.</summary>
@@ -56,6 +58,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
         Http.DefaultRequestHeaders.UserAgent.ParseAdd($"AllInOne/{RuntimeInfo.HostVersionText}");
 
         Settings = HostSettings.Load();
+        HostText.Apply(Settings.Language);
         States = ModuleStateStore.Load();
         GitHub = new GitHubReleasesClient(Http);
         Installer = new ModuleInstaller(GitHub);
@@ -166,8 +169,8 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
 
                 Log.Info($"{entry.Id}: найдена программа в {entry.Context.ProgramDir}, версия {version ?? "неизвестна"} — добавлена");
                 var text = version is null
-                    ? "Найден в папке modules и добавлен. Версия неизвестна — обновите модуль на странице «Обновления»."
-                    : $"Найден в папке modules и добавлен, версия {version}.";
+                    ? Tr("Найден в папке modules и добавлен. Версия неизвестна — обновите модуль на странице «Обновления».")
+                    : Fmt($"Найден в папке modules и добавлен, версия {version}.");
                 _ = InvokeOnUiAsync(() => _ui.Notify(entry.Name, text));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -247,15 +250,15 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
                 // Модуль уже работает (каркас перезапускался без остановки модулей) — не рвём его.
                 continue;
             }
-            try { await RunAsync(entry, "Обновление", ct => UpdateCoreAsync(entry, null, ct), raiseChanged: true); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { _ui.Notify(entry.Name, "Отложенное обновление не удалось: " + ex.Message); }
+            try { await RunAsync(entry, Tr("Обновление"), ct => UpdateCoreAsync(entry, null, ct), raiseChanged: true); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _ui.Notify(entry.Name, Tr("Отложенное обновление не удалось: ") + ex.Message); }
         }
 
         // «Запускать вместе с каркасом» — при любом старте каркаса, не только из автозагрузки Windows.
         foreach (var entry in Installed.Where(e => e.UserState.Autostart && !e.Module.Status.IsActive).ToList())
         {
             try { await StartAsync(entry); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { _ui.Notify(entry.Name, "Не запустился: " + ex.Message); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _ui.Notify(entry.Name, Tr("Не запустился: ") + ex.Message); }
         }
 
         _ = Task.Run(() => PollLoopAsync(_cts.Token));
@@ -300,28 +303,28 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
     // ---------- операции над модулем ----------
 
     public Task StartAsync(ModuleEntry entry) =>
-        RunAsync(entry, "Запуск", async ct =>
+        RunAsync(entry, Tr("Запуск"), async ct =>
         {
             RemoveLegacyAutostart(entry);
             await entry.Module.StartAsync(ct);
         });
 
     public Task StopAsync(ModuleEntry entry, StopReason reason = StopReason.User) =>
-        RunAsync(entry, "Остановка", ct => entry.Module.StopAsync(reason, ct));
+        RunAsync(entry, Tr("Остановка"), ct => entry.Module.StopAsync(reason, ct));
 
     public Task RestartAsync(ModuleEntry entry) =>
-        RunAsync(entry, "Перезапуск", async ct =>
+        RunAsync(entry, Tr("Перезапуск"), async ct =>
         {
             await entry.Module.StopAsync(StopReason.Restart, ct);
             await entry.Module.StartAsync(ct);
         });
 
     public Task InstallAsync(ModuleEntry entry, IProgress<InstallProgress>? progress) =>
-        RunAsync(entry, "Установка", async ct =>
+        RunAsync(entry, Tr("Установка"), async ct =>
         {
             var source = entry.CatalogItem?.Manifest ?? entry.Context.Manifest;
             if (entry.CatalogItem?.RequiresHostUpdate == true)
-                throw new InvalidOperationException("Модулю нужна более новая версия All in One.");
+                throw new InvalidOperationException(Tr("Модулю нужна более новая версия All in One."));
             await Installer.InstallFromCatalogAsync(entry.Module, entry.Context, source, progress, ct);
             entry.UserState.LatestKnown = entry.Context.Manifest.Version;
             entry.UserState.PendingUpdate = null;
@@ -330,7 +333,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
         }, raiseChanged: true);
 
     public Task UpdateAsync(ModuleEntry entry, IProgress<InstallProgress>? progress) =>
-        RunAsync(entry, "Обновление", ct => UpdateCoreAsync(entry, progress, ct), raiseChanged: true);
+        RunAsync(entry, Tr("Обновление"), ct => UpdateCoreAsync(entry, progress, ct), raiseChanged: true);
 
     private async Task UpdateCoreAsync(ModuleEntry entry, IProgress<InstallProgress>? progress, CancellationToken ct)
     {
@@ -349,14 +352,14 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
         if (entry is null)
         {
             if (!TryCreate(manifest, out entry))
-                throw new InvalidOperationException($"Вид модуля «{manifest.Kind}» не поддерживается этой версией каркаса.");
+                throw new InvalidOperationException(Fmt($"Вид модуля «{manifest.Kind}» не поддерживается этой версией каркаса."));
             _entries.Add(entry);
         }
-        return RunAsync(entry, "Установка", ct => Installer.InstallFromZipAsync(entry.Module, entry.Context, zipPath, progress, ct), raiseChanged: true);
+        return RunAsync(entry, Tr("Установка"), ct => Installer.InstallFromZipAsync(entry.Module, entry.Context, zipPath, progress, ct), raiseChanged: true);
     }
 
     public Task UninstallAsync(ModuleEntry entry, bool removeData) =>
-        RunAsync(entry, "Удаление", async ct =>
+        RunAsync(entry, Tr("Удаление"), async ct =>
         {
             await Installer.UninstallAsync(entry.Module, entry.Context, removeData, ct);
             entry.UserState.Autostart = false;
@@ -376,7 +379,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
     private async Task RunAsync(ModuleEntry entry, string operation, Func<CancellationToken, Task> action, bool raiseChanged = false)
     {
         if (!await entry.Gate.WaitAsync(0))
-            throw new InvalidOperationException($"С модулем «{entry.Name}» уже выполняется операция.");
+            throw new InvalidOperationException(Fmt($"С модулем «{entry.Name}» уже выполняется операция."));
         entry.IsBusy = true;
         entry.LastError = null;
         RaiseStatus(entry);
@@ -419,7 +422,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
         _ = InvokeOnUiAsync(async () =>
         {
             try { await StartAsync(entry); }
-            catch (Exception ex) { _ui.Notify(entry.Name, "Не удалось перезапустить: " + ex.Message); }
+            catch (Exception ex) { _ui.Notify(entry.Name, Tr("Не удалось перезапустить: ") + ex.Message); }
         });
     }
 
@@ -462,7 +465,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
                 {
                     var hostUpdate = await new HostUpdater(GitHub).CheckAsync(_cts.Token);
                     if (hostUpdate is not null && !userInitiated && HostUpdate?.Version != hostUpdate.Version)
-                        _ui.Notify("Обновление All in One", $"Версия {hostUpdate.Version}. Установить: «Обновления».");
+                        _ui.Notify(Tr("Обновление All in One"), Fmt($"Версия {hostUpdate.Version}. Установить: «Обновления»."));
                     HostUpdate = hostUpdate;
                 }
                 catch (Exception ex) when (ex is GitHubException or HttpRequestException or TaskCanceledException)
@@ -479,7 +482,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
                 if (!entry.UserState.AutoUpdate)
                 {
                     if (!userInitiated && entry.UserState.NotifiedUpdate != entry.AvailableUpdate)
-                        _ui.Notify("Доступно обновление", $"{entry.Name} {entry.AvailableUpdate}");
+                        _ui.Notify(Tr("Доступно обновление"), $"{entry.Name} {entry.AvailableUpdate}");
                     entry.UserState.NotifiedUpdate = entry.AvailableUpdate;
                     continue;
                 }
@@ -489,16 +492,16 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
                     if (entry.UserState.PendingUpdate != entry.AvailableUpdate)
                     {
                         entry.UserState.PendingUpdate = entry.AvailableUpdate;
-                        _ui.Notify("Обновление отложено",
-                            $"{entry.Name} {entry.AvailableUpdate} установится при следующем запуске All in One.");
+                        _ui.Notify(Tr("Обновление отложено"),
+                            Fmt($"{entry.Name} {entry.AvailableUpdate} установится при следующем запуске All in One."));
                     }
                     continue;
                 }
 
                 try
                 {
-                    await RunAsync(entry, "Автообновление", ct => UpdateCoreAsync(entry, null, ct), raiseChanged: true);
-                    _ui.Notify("Модуль обновлён", $"{entry.Name} {entry.Context.Manifest.Version}");
+                    await RunAsync(entry, Tr("Автообновление"), ct => UpdateCoreAsync(entry, null, ct), raiseChanged: true);
+                    _ui.Notify(Tr("Модуль обновлён"), $"{entry.Name} {entry.Context.Manifest.Version}");
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -512,7 +515,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
             if (!userInitiated && errors.Count > 0)
             {
                 var first = GitHub.LastError?.Message ?? errors[0];
-                _ui.Notify("Обновления не проверены", errors.Count > 1 ? $"{first} (ошибок: {errors.Count})" : first);
+                _ui.Notify(Tr("Обновления не проверены"), errors.Count > 1 ? Fmt($"{first} (ошибок: {errors.Count})") : first);
             }
         }
         finally
@@ -544,7 +547,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
         {
             try
             {
-                await RunAsync(entry, "Остановка", c => entry.Module.StopAsync(reason, c));
+                await RunAsync(entry, Tr("Остановка"), c => entry.Module.StopAsync(reason, c));
             }
             catch (Exception ex)
             {
@@ -553,7 +556,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
         }
 
         if (failures.Count > 0)
-            throw new AggregateException("Не все модули остановились:\n" + string.Join("\n", failures));
+            throw new AggregateException(Tr("Не все модули остановились:\n") + string.Join("\n", failures));
     }
 
     /// <summary>
@@ -567,7 +570,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
         {
             try
             {
-                await RunAsync(entry, "Остановка", c => entry.Module.StopAsync(StopReason.Uninstall, c));
+                await RunAsync(entry, Tr("Остановка"), c => entry.Module.StopAsync(StopReason.Uninstall, c));
             }
             catch (Exception ex)
             {
@@ -575,7 +578,7 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
             }
         }
         if (failures.Count > 0)
-            throw new AggregateException("Не все модули остановились:\n" + string.Join("\n", failures));
+            throw new AggregateException(Tr("Не все модули остановились:\n") + string.Join("\n", failures));
     }
 
     public Task InvokeOnUiAsync(Action action) => _ui.InvokeOnUiAsync(action);

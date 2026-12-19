@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Media;
 using AllInOne.Ui;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.ShutdownTimer;
 
 /// <summary>Вид обратного отсчёта.</summary>
@@ -127,7 +129,7 @@ public sealed class CountdownDial : FrameworkElement
             dc.DrawEllipse(Brushes.White, null, end, thickness * 0.22, thickness * 0.22);
         }
 
-        DrawCenterText(dc, center, size, Format(Left), "осталось");
+        DrawCenterText(dc, center, size, Format(Left), Tr("осталось"));
     }
 
     // ---------- цифры ----------

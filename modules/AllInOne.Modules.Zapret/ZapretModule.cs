@@ -6,6 +6,8 @@ using AllInOne.Core.Processes;
 using AllInOne.Sdk;
 using Microsoft.Win32;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.Zapret;
 
 public sealed class ZapretFactory : IModuleFactory
@@ -105,10 +107,10 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         if (Status.State == ModuleState.Running) return;
         if (Conflict is { } conflict) throw new InvalidOperationException(conflict);
 
-        var strategy = CurrentStrategy ?? throw new InvalidOperationException("В папке zapret нет ни одной стратегии (*.bat).");
+        var strategy = CurrentStrategy ?? throw new InvalidOperationException(Tr("В папке zapret нет ни одной стратегии (*.bat)."));
         var files = Files;
         if (!File.Exists(Path.Combine(files.Bin, "WinDivert64.sys")))
-            throw new InvalidOperationException("Нет файла WinDivert64.sys: удалён антивирусом. Нужны исключение для папки модуля и переустановка модуля.");
+            throw new InvalidOperationException(Tr("Нет файла WinDivert64.sys: удалён антивирусом. Нужны исключение для папки модуля и переустановка модуля."));
 
         var command = files.BuildCommand(strategy);
         files.EnsureUserLists();
@@ -137,13 +139,13 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
                 WorkingDirectory = files.Bin,
             };
             foreach (var arg in command.Arguments) psi.ArgumentList.Add(arg);
-            using var p = Process.Start(psi) ?? throw new InvalidOperationException($"{command.Executable} не запустился.");
+            using var p = Process.Start(psi) ?? throw new InvalidOperationException(Fmt($"{command.Executable} не запустился."));
 
             // winws с неверными аргументами или без драйвера завершается сразу.
             if (p.WaitForExit(2500))
             {
-                SetStatus(ModuleState.Error, $"{command.Executable} сразу завершился",
-                    $"Код выхода {p.ExitCode}. Сообщение winws — «Запустить в окне». Частые причины: антивирус удалил WinDivert, запущен другой обход блокировок (GoodbyeDPI), выключена служба BFE.");
+                SetStatus(ModuleState.Error, Fmt($"{command.Executable} сразу завершился"),
+                    Fmt($"Код выхода {p.ExitCode}. Сообщение winws — «Запустить в окне». Частые причины: антивирус удалил WinDivert, запущен другой обход блокировок (GoodbyeDPI), выключена служба BFE."));
                 return;
             }
         }
@@ -178,7 +180,7 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         foreach (var p in processes) ProcessUtil.KillTree(p);
         var exited = await ProcessUtil.WaitForExitAsync(processes, TimeSpan.FromSeconds(10), ct);
         foreach (var p in processes) p.Dispose();
-        if (!exited) throw new InvalidOperationException("winws.exe не завершился.");
+        if (!exited) throw new InvalidOperationException(Tr("winws.exe не завершился."));
 
         // Драйвер отпускается не мгновенно: STOP_PENDING — значит, его ещё кто-то держит.
         foreach (var driver in DriverServices)
@@ -216,12 +218,12 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
             (ForeignService, _foreignPid, _foreignText) = (null, 0, null);
         foreach (var p in foreign) p.Dispose();
         if (service != ServiceState.NotInstalled && !ourService)
-            Conflict = $"Установлена служба «zapret» из другой папки: {ReadServiceImagePath()}. Удаление — кнопка «Удалить службу Windows».";
+            Conflict = Fmt($"Установлена служба «zapret» из другой папки: {ReadServiceImagePath()}. Удаление — кнопка «Удалить службу Windows».");
 
         if (running)
         {
             var strategy = (ourService && service == ServiceState.Running ? ReadServiceStrategy() : null) ?? CurrentStrategy ?? "?";
-            var mode = ourService && service == ServiceState.Running ? "служба" : "процесс";
+            var mode = ourService && service == ServiceState.Running ? Tr("служба") : Tr("процесс");
             SetStatus(ModuleState.Running, $"{strategy} · {mode}", commandLine is null ? null : "winws " + TrimExe(commandLine));
             return;
         }
@@ -288,7 +290,7 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
     {
         if (winws.Id == _foreignPid && _foreignText is not null) return _foreignText;
 
-        var path = ProcessUtil.TryGetPath(winws) ?? "путь недоступен";
+        var path = ProcessUtil.TryGetPath(winws) ?? Tr("путь недоступен");
         var service = await ServiceUtil.FindByProcessIdAsync(winws.Id, ct);
         string? launcher = null;
         if (ProcessUtil.TryGetParentId(winws.Id) is { } parentId && ProcessUtil.TryDescribe(parentId) is { } parent
@@ -298,11 +300,11 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
             service ??= await ServiceUtil.FindByProcessIdAsync(parentId, ct);
         }
 
-        var text = $"Запущен процесс zapret из другой папки: {path}.";
+        var text = Fmt($"Запущен процесс zapret из другой папки: {path}.");
         if (service is not null)
-            text += $" Его запускает служба Windows «{service}»" + (launcher is not null ? $" ({launcher})." : ".");
+            text += Fmt($" Его запускает служба Windows «{service}»") + (launcher is not null ? $" ({launcher})." : ".");
         else if (launcher is not null)
-            text += $" Его запустила программа {launcher}.";
+            text += Fmt($" Его запустила программа {launcher}.");
 
         ForeignService = service;
         _foreignPid = winws.Id;
@@ -316,7 +318,7 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         await ServiceUtil.StopAndWaitAsync(service, TimeSpan.FromSeconds(15), ct);
         var r = await ServiceUtil.DeleteAsync(service, ct);
         if (!r.Ok && await ServiceUtil.QueryAsync(service, ct) != ServiceState.NotInstalled)
-            throw new InvalidOperationException($"Служба «{service}» не удалена: {r.All.Trim()}");
+            throw new InvalidOperationException(Fmt($"Служба «{service}» не удалена: {r.All.Trim()}"));
         foreach (var p in FindEngineProcesses(ours: false))
         {
             using (p) ProcessUtil.KillTree(p);
@@ -369,7 +371,7 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
         var binPath = $"\"{Files.EnginePath(command.Executable)}\" {workingDirectoryArg}{BatStrategyParser.ToCommandLine(command.Arguments)}";
         var escaped = binPath.Replace("\"", "\\\"");
         var r = await Cli.RunRawAsync(Cli.System32("sc.exe"), $"create {ServiceName} binPath= \"{escaped}\" DisplayName= \"zapret\" start= auto", ct: ct);
-        if (!r.Ok) throw new InvalidOperationException("Служба не создана: " + r.All.Trim());
+        if (!r.Ok) throw new InvalidOperationException(Tr("Служба не создана: ") + r.All.Trim());
         await Cli.RunRawAsync(Cli.System32("sc.exe"), $"description {ServiceName} \"Zapret DPI bypass software\"", ct: ct);
 
         using var key = Registry.LocalMachine.OpenSubKey(ServiceKey, writable: true);
@@ -412,7 +414,7 @@ public sealed class ZapretModule : ModuleBase, IModuleInstallHooks
     /// <summary>Запускает winws в видимой консоли, чтобы увидеть его сообщения (как запуск bat вручную).</summary>
     internal void RunInConsole()
     {
-        var strategy = CurrentStrategy ?? throw new InvalidOperationException("Нет стратегий.");
+        var strategy = CurrentStrategy ?? throw new InvalidOperationException(Tr("Нет стратегий."));
         var files = Files;
         files.EnsureUserLists();
         var command = files.BuildCommand(strategy);

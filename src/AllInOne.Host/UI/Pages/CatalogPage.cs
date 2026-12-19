@@ -5,6 +5,8 @@ using AllInOne.Core.Modules;
 using AllInOne.Ui;
 using Microsoft.Win32;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Host.UI.Pages;
 
 /// <summary>Каталог: встроенные и удалённые записи, установка, ручная установка из zip.</summary>
@@ -17,26 +19,26 @@ internal sealed class CatalogPage : PageBase
     public CatalogPage()
     {
         Refresh();
-        if (!Manager.Catalog.RemoteState.StartsWith("обновлён", StringComparison.Ordinal)) _ = RefreshCatalogAsync();
+        if (Manager.Catalog.LastRefresh is null) _ = RefreshCatalogAsync();
     }
 
     public override void Refresh()
     {
         Body.Children.Clear();
-        Body.Children.Add(UiKit.PageTitle("Каталог"));
-        Body.Children.Add(UiKit.Hint($"Каталог на GitHub: {Manager.Catalog.RemoteState}."));
+        Body.Children.Add(UiKit.PageTitle(Tr("Каталог")));
+        Body.Children.Add(UiKit.Hint(Fmt($"Каталог на GitHub: {Manager.Catalog.RemoteState}.")));
         Body.Children.Add(UiKit.Buttons(
-            UiKit.Button(_refreshing ? "Обновление…" : "Обновить каталог", () => _ = RefreshCatalogAsync()).With(b => b.IsEnabled = !_refreshing),
-            UiKit.Button("Установить из файла…", () => _ = InstallFromFileAsync(),
-                tooltip: "Zip-архив с module.json в корне и папкой program.")));
+            UiKit.Button(_refreshing ? Tr("Обновление…") : Tr("Обновить каталог"), () => _ = RefreshCatalogAsync()).With(b => b.IsEnabled = !_refreshing),
+            UiKit.Button(Tr("Установить из файла…"), () => _ = InstallFromFileAsync(),
+                tooltip: Tr("Zip-архив с module.json в корне и папкой program."))));
 
         _list.Children.Clear();
         _cards.Clear();
         _list.Margin = new Thickness(0, 18, 0, 0);
         foreach (var group in Manager.Entries.Where(e => e.CatalogItem is not null || e.IsInstalled)
-                     .GroupBy(e => e.Context.Manifest.Category ?? "Другое"))
+                     .GroupBy(e => e.Context.Manifest.Category ?? Tr("Другое")))
         {
-            _list.Children.Add(UiKit.Section(group.Key));
+            _list.Children.Add(UiKit.Section(Tr(group.Key)));
             foreach (var entry in group)
             {
                 var card = BuildCard(entry);
@@ -66,31 +68,31 @@ internal sealed class CatalogPage : PageBase
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var info = new StackPanel { Margin = new Thickness(0, 0, 16, 0) };
-        info.Children.Add(UiKit.CardTitle(m.Name));
+        info.Children.Add(UiKit.CardTitle(entry.Name));
         var meta = new List<string>();
         if (m.Author is { } a) meta.Add(a);
-        if (entry.IsInstalled) meta.Add("установлен " + entry.Context.Manifest.Version);
-        if (entry.CatalogItem?.Origin == CatalogOrigin.Remote) meta.Add("из каталога на GitHub");
-        if (entry.CatalogItem is null) meta.Add("установлен вручную");
+        if (entry.IsInstalled) meta.Add(Tr("установлен ") + entry.Context.Manifest.Version);
+        if (entry.CatalogItem?.Origin == CatalogOrigin.Remote) meta.Add(Tr("из каталога на GitHub"));
+        if (entry.CatalogItem is null) meta.Add(Tr("установлен вручную"));
         info.Children.Add(UiKit.Hint(string.Join("  ·  ", meta)));
-        if (m.Description is { } d) info.Children.Add(UiKit.Text(d).With(t => t.Foreground = UiKit.Brush("SubText")));
+        if (m.Description is { } d) info.Children.Add(UiKit.Text(Tr(d)).With(t => t.Foreground = UiKit.Brush("SubText")));
         if (m.Homepage is { } home) info.Children.Add(UiKit.UrlLink(home.Replace("https://", ""), home).With(l => l.Margin = new Thickness(0, 6, 0, 0)));
         if (entry.CatalogItem?.RequiresHostUpdate == true)
-            info.Children.Add(new TextBlock { Text = $"Нужна версия All in One {m.MinHostVersion} или новее.", Foreground = UiKit.Brush("Warn"), Margin = new Thickness(0, 6, 0, 0) });
+            info.Children.Add(new TextBlock { Text = Fmt($"Нужна версия All in One {m.MinHostVersion} или новее."), Foreground = UiKit.Brush("Warn"), Margin = new Thickness(0, 6, 0, 0) });
         if (ProgressFor(entry) is { } progress) info.Children.Add(progress);
         grid.Children.Add(info);
 
         var actions = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
         if (!entry.IsInstalled)
         {
-            actions.Children.Add(UiKit.AccentButton("Установить", () => _ = ModuleOps.InstallAsync(entry))
+            actions.Children.Add(UiKit.AccentButton(Tr("Установить"), () => _ = ModuleOps.InstallAsync(entry))
                 .With(b => b.IsEnabled = !entry.IsBusy && entry.CatalogItem?.RequiresHostUpdate != true));
         }
         else
         {
-            actions.Children.Add(UiKit.Button("Открыть", () => App.Current.ShowModule(entry.Id)));
+            actions.Children.Add(UiKit.Button(Tr("Открыть"), () => App.Current.ShowModule(entry.Id)));
             if (entry.AvailableUpdate is { } u)
-                actions.Children.Add(UiKit.AccentButton($"Обновить до {u}", () => _ = ModuleOps.UpdateAsync(entry)).With(b => b.IsEnabled = !entry.IsBusy));
+                actions.Children.Add(UiKit.AccentButton(Fmt($"Обновить до {u}"), () => _ = ModuleOps.UpdateAsync(entry)).With(b => b.IsEnabled = !entry.IsBusy));
         }
         Grid.SetColumn(actions, 1);
         grid.Children.Add(actions);
@@ -115,14 +117,14 @@ internal sealed class CatalogPage : PageBase
 
     private static async Task InstallFromFileAsync()
     {
-        var dialog = new OpenFileDialog { Filter = "Модуль All in One (*.zip)|*.zip", Title = "Установить модуль из файла" };
+        var dialog = new OpenFileDialog { Filter = Tr("Модуль All in One (*.zip)|*.zip"), Title = Tr("Установить модуль из файла") };
         if (dialog.ShowDialog() != true) return;
         await UiKit.RunAsync(async () =>
         {
             var manifest = Core.Install.ModuleInstaller.ReadManifestFromZip(dialog.FileName);
-            var go = await Dialog.ConfirmAsync("Установить модуль?",
-                $"«{manifest.Name}» ({manifest.Id}) {manifest.Version}\n\nФайл не проверяется: программа запустится от администратора.",
-                "Установить");
+            var go = await Dialog.ConfirmAsync(Tr("Установить модуль?"),
+                Fmt($"«{manifest.Name}» ({manifest.Id}) {manifest.Version}\n\nФайл не проверяется: программа запустится от администратора."),
+                Tr("Установить"));
             if (!go) return;
             var app = App.Current;
             var progress = new Progress<Core.Install.InstallProgress>(p => app.ReportProgress(manifest.Id, p));
@@ -134,6 +136,6 @@ internal sealed class CatalogPage : PageBase
             {
                 app.ReportProgress(manifest.Id, null);
             }
-        }, "Модуль не установился");
+        }, Tr("Модуль не установился"));
     }
 }

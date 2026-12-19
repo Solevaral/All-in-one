@@ -1,6 +1,8 @@
 using System.Text.Json;
 using AllInOne.Sdk;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core.Catalog;
 
 /// <summary>
@@ -16,7 +18,11 @@ public sealed class CatalogService(HttpClient http, string builtinJson, Version 
     public IReadOnlyList<CatalogItem> Items { get; private set; } = [];
 
     /// <summary>Откуда взят удалённый каталог при последнем обновлении.</summary>
-    public string RemoteState { get; private set; } = "не загружен";
+    public string RemoteState => LastRefresh is { } time
+        ? Tr("обновлён ") + time.ToString("HH:mm")
+        : Tr(_source);
+    public DateTime? LastRefresh { get; private set; }
+    private string _source = "не загружен";
 
     public event EventHandler? Changed;
 
@@ -26,7 +32,8 @@ public sealed class CatalogService(HttpClient http, string builtinJson, Version 
         var builtin = Parse(builtinJson) ?? new CatalogFile();
         var cached = JsonFile.Read<CatalogFile>(AppPaths.CatalogCacheFile);
         Items = Merge(builtin, cached, hostVersion);
-        RemoteState = cached is null ? "не загружен, используется встроенный" : "из кэша";
+        LastRefresh = null;
+        _source = cached is null ? "не загружен, используется встроенный" : "из кэша";
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -44,7 +51,7 @@ public sealed class CatalogService(HttpClient http, string builtinJson, Version 
             if (remote is not null)
             {
                 JsonFile.TryWrite(AppPaths.CatalogCacheFile, remote);
-                RemoteState = "обновлён " + DateTime.Now.ToString("HH:mm");
+                LastRefresh = DateTime.Now;
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
@@ -55,7 +62,8 @@ public sealed class CatalogService(HttpClient http, string builtinJson, Version 
         if (remote is null)
         {
             remote = JsonFile.Read<CatalogFile>(AppPaths.CatalogCacheFile);
-            RemoteState = remote is null ? "недоступен, используется встроенный" : "недоступен, используется кэш";
+            LastRefresh = null;
+            _source = remote is null ? "недоступен, используется встроенный" : "недоступен, используется кэш";
         }
 
         Items = Merge(builtin, remote, hostVersion);

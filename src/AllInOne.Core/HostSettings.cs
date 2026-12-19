@@ -3,6 +3,8 @@ namespace AllInOne.Core;
 /// <summary>Настройки каркаса: data\host.json.</summary>
 public sealed class HostSettings
 {
+    public HostLanguage Language { get; set; } = HostLanguage.Automatic;
+
     /// <summary>Сворачиваться в трей при запуске (при автозапуске — всегда).</summary>
     public bool StartMinimized { get; set; }
 

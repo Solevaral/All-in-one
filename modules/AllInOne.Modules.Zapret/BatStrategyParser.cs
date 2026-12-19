@@ -2,6 +2,8 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.Zapret;
 
 /// <summary>
@@ -37,7 +39,7 @@ public static partial class BatStrategyParser
 
         // Ищем строку запуска ядра и склеиваем её с продолжениями («^» в конце строки).
         var start = Array.FindIndex(lines, l => LaunchLine().IsMatch(l));
-        if (start < 0) throw new FormatException("В файле стратегии нет запуска winws.exe или winws2.exe.");
+        if (start < 0) throw new FormatException(Tr("В файле стратегии нет запуска winws.exe или winws2.exe."));
         var launch = LaunchLine().Match(lines[start]);
 
         var sb = new StringBuilder();
@@ -81,7 +83,7 @@ public static partial class BatStrategyParser
         {
             var name = m.Groups[1].Value;
             if (map.TryGetValue(name, out var value)) return value;
-            throw new FormatException($"Стратегия использует неизвестную переменную %{name}% — возможно, формат zapret изменился.");
+            throw new FormatException(Fmt($"Стратегия использует неизвестную переменную %{name}% — возможно, формат zapret изменился."));
         });
     }
 

@@ -5,6 +5,8 @@ using System.Text.Json;
 using AllInOne.Core;
 using AllInOne.Sdk;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Modules.Zapret;
 
 /// <summary>Набор настроек zapret под игру: Game Filter, IPSet и строки в пользовательских списках.</summary>
@@ -141,17 +143,17 @@ internal sealed class ZapretGames(string dataDir)
 
         var sets = new List<string>();
         if (game.GameFilter is { } gf)
-            sets.Add("Game Filter — " + (gf switch { "all" => "TCP и UDP", "tcp" => "только TCP", _ => "только UDP" }));
+            sets.Add("Game Filter — " + (gf switch { "all" => Tr("TCP и UDP"), "tcp" => Tr("только TCP"), _ => Tr("только UDP") }));
         if (game.Ipset is { } ipset)
-            sets.Add("IPSet — " + (ipset == "any" ? "«Все адреса»" : "«По списку»"));
-        if (game.ListGeneral.Count > 0) sets.Add("в обход: " + string.Join(", ", game.ListGeneral));
-        if (game.ListExclude.Count > 0) sets.Add("исключения доменов: " + string.Join(", ", game.ListExclude));
-        if (game.IpsetAll.Count > 0) sets.Add("в список IPSet: " + string.Join(", ", game.IpsetAll));
-        if (game.IpsetExclude.Count > 0) sets.Add("исключения IP: " + string.Join(", ", game.IpsetExclude));
-        if (sets.Count > 0) parts.Add("Фикс выставляет:\n• " + string.Join("\n• ", sets));
+            sets.Add("IPSet — " + (ipset == "any" ? Tr("«Все адреса»") : Tr("«По списку»")));
+        if (game.ListGeneral.Count > 0) sets.Add(Tr("в обход: ") + string.Join(", ", game.ListGeneral));
+        if (game.ListExclude.Count > 0) sets.Add(Tr("исключения доменов: ") + string.Join(", ", game.ListExclude));
+        if (game.IpsetAll.Count > 0) sets.Add(Tr("в список IPSet: ") + string.Join(", ", game.IpsetAll));
+        if (game.IpsetExclude.Count > 0) sets.Add(Tr("исключения IP: ") + string.Join(", ", game.IpsetExclude));
+        if (sets.Count > 0) parts.Add(Tr("Фикс выставляет:\n• ") + string.Join("\n• ", sets));
 
         if (game.Help is { Length: > 0 } help) parts.Add(help);
-        parts.Add("После включения — перезапуск zapret.");
+        parts.Add(Tr("После включения — перезапуск zapret."));
         return string.Join("\n\n", parts);
     }
 

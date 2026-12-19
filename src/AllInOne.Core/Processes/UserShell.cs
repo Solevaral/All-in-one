@@ -1,5 +1,7 @@
 using System.Diagnostics;
 
+using static AllInOne.Core.HostText;
+
 namespace AllInOne.Core.Processes;
 
 /// <summary>
@@ -47,13 +49,13 @@ public static class UserShell
     /// <summary>IShellDispatch2.ShellExecute рабочего стола — выполняется в процессе Проводника.</summary>
     private static void ShellExecuteAsUser(string target)
     {
-        var type = Type.GetTypeFromCLSID(ShellWindowsClsid) ?? throw new InvalidOperationException("ShellWindows недоступен");
+        var type = Type.GetTypeFromCLSID(ShellWindowsClsid) ?? throw new InvalidOperationException(Tr("ShellWindows недоступен"));
         dynamic shellWindows = Activator.CreateInstance(type)!;
         object location = CsidlDesktop;
         object empty = Type.Missing;
         var hwnd = 0;
         dynamic desktop = shellWindows.FindWindowSW(ref location, ref empty, SwcDesktop, ref hwnd, SwfoNeedDispatch)
-                          ?? throw new InvalidOperationException("рабочий стол не найден");
+                          ?? throw new InvalidOperationException(Tr("рабочий стол не найден"));
         dynamic app = desktop.Document.Application;
         app.ShellExecute(target, "", "", "open", 1);
     }
