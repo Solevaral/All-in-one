@@ -41,9 +41,6 @@ public interface IHostServices
 {
     Version HostVersion { get; }
 
-    /// <summary>Включены экспериментальные функции (настройка каркаса).</summary>
-    bool ExperimentalFeatures { get; }
-
     /// <summary>Бережно останавливает все запущенные модули, кроме вызывающего (для таймера выключения).</summary>
     Task StopAllModulesAsync(StopReason reason, string? exceptId, CancellationToken ct);
 

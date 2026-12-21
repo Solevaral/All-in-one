@@ -65,9 +65,6 @@ public sealed class ModuleManifest
     /// <summary>Собственный автозапуск программы, который каркас убирает, чтобы не было двойного старта.</summary>
     public LegacyAutostartSpec? LegacyAutostart { get; set; }
 
-    /// <summary>Своё окно программы можно встроить в окно каркаса (экспериментально).</summary>
-    public bool Embeddable { get; set; }
-
     [JsonIgnore]
     public string ProgramFolder => Folder is { Length: > 0 } f ? f : SafeName(Name.Length > 0 ? Name : Id);
 

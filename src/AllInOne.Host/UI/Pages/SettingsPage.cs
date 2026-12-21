@@ -68,15 +68,6 @@ internal sealed class SettingsPage : PageBase
         updates.Children.Add(UiKit.Hint(Tr("Пусто — Solevaral/All-in-one-modules.")));
         Body.Children.Add(new Border { Style = UiKit.Style("CardBorder"), Child = updates });
 
-        var experimental = new StackPanel();
-        experimental.Children.Add(UiKit.Section(Tr("Экспериментальные функции")));
-        experimental.Children.Add(UiKit.Toggle(Tr("Включить экспериментальные функции"), s.ExperimentalFeatures, on =>
-        {
-            s.ExperimentalFeatures = on;
-            s.Save();
-        }, Tr("Перезапуск модуля после неожиданного завершения; окно TryToCatchMe внутри окна All in One.")));
-        Body.Children.Add(new Border { Style = UiKit.Style("CardBorder"), Child = experimental });
-
         var about = new StackPanel();
         about.Children.Add(UiKit.Section(Tr("О программе")));
         about.Children.Add(UiKit.Text($"All in One {RuntimeInfo.HostVersionText} ({(RuntimeInfo.Flavor == BuildFlavor.Standalone ? "standalone" : "net9")})"));

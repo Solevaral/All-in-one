@@ -33,12 +33,6 @@ public sealed class ExternalModule(ModuleContext context) : ModuleBase(context)
 
     private bool UsesIpc => M.Ipc is not null;
 
-    /// <summary>PID программы по ответу hello (есть, пока есть связь).</summary>
-    public int? ProcessId => _link is { IsConnected: true } ? _hello?.ProcessId : null;
-
-    /// <summary>Просит программу показать главное окно.</summary>
-    public Task ShowWindowAsync() => CallQuietAsync(HostLinkProtocol.Methods.ShowWindow, null);
-
     public override IReadOnlyList<ModuleAction> Actions
     {
         get

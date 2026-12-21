@@ -10,7 +10,7 @@ namespace AllInOne.Host.UI.Pages;
 
 /// <summary>
 /// Страница установленного модуля: общая шапка (статус, запуск, автозапуск, обновление, удаление)
-/// и ниже — собственная страница модуля, встроенное окно программы (экспериментально)
+/// и ниже — собственная страница модуля
 /// или общая страница внешней программы. Шапка обновляется при каждом изменении статуса.
 /// </summary>
 internal sealed class ModulePage : PageBase
@@ -19,9 +19,6 @@ internal sealed class ModulePage : PageBase
     private readonly ContentControl _header = new();
     private readonly ContentControl _generic = new();
     private readonly object? _view;
-    private EmbeddedWindowHost? _embedded;
-    private Border? _embeddedFrame;
-    private bool _wasRunning;
 
     public ModulePage(ModuleEntry entry)
     {
@@ -30,15 +27,10 @@ internal sealed class ModulePage : PageBase
 
         Body.Children.Add(_header);
         if (_view is UIElement native) Body.Children.Add(native);
-        else if (CanEmbed) Body.Children.Add(new Grid { Children = { _generic, BuildEmbedded() } });
         else Body.Children.Add(_generic);
 
-        Unloaded += (_, _) => _embedded?.Dispose();
         Refresh();
     }
-
-    private bool CanEmbed =>
-        Manager.Settings.ExperimentalFeatures && _entry.Context.Manifest.Embeddable && _entry.Module is ExternalModule;
 
     public override void Refresh()
     {
@@ -50,12 +42,6 @@ internal sealed class ModulePage : PageBase
     {
         if (!ReferenceEquals(entry, _entry)) return;
         Refresh();
-        if (_embedded is null) return;
-        _embedded.CheckAlive();
-        // Встраивание — только при переходе в «Работает»: окно, скрытое самой программой, обратно не вытаскивается.
-        var running = entry.Module.Status.State == ModuleState.Running;
-        if (running && !_wasRunning && !_embedded.IsAttached) _ = _embedded.AttachAsync();
-        _wasRunning = running;
     }
 
     private FrameworkElement BuildHeader()
@@ -123,14 +109,6 @@ internal sealed class ModulePage : PageBase
                 states.Save();
             }, Tr("Остановленный модуль обновляется сразу, запущенный — при следующем запуске All in One.")));
         }
-        if (!m.IsBuiltIn && Manager.Settings.ExperimentalFeatures)
-        {
-            card.Children.Add(UiKit.Toggle(Tr("Перезапускать, если модуль завершился неожиданно"), e.UserState.RestartOnCrash, on =>
-            {
-                e.UserState.RestartOnCrash = on;
-                states.Save();
-            }, Tr("Запустит программу снова и в том случае, если её закрыли не через All in One (например, из её трея).")));
-        }
 
         var links = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         var folder = m.IsBuiltIn ? e.Context.DataDir : e.Context.ProgramDir;
@@ -174,12 +152,9 @@ internal sealed class ModulePage : PageBase
         var panel = new StackPanel();
 
         var actions = e.Module.Actions;
-        var canShowHere = _embedded is not null && e.Module.Status.State == ModuleState.Running;
-        if (actions.Count > 0 || canShowHere)
+        if (actions.Count > 0)
         {
             var buttons = UiKit.Buttons();
-            if (canShowHere)
-                buttons.Children.Add(UiKit.AccentButton(Tr("Показать окно здесь"), () => _ = _embedded!.AttachAsync()));
             foreach (var action in actions)
                 buttons.Children.Add(UiKit.Button(action.Title, () => _ = UiKit.RunAsync(action.Execute, m.Name)));
             panel.Children.Add(UiKit.Card(UiKit.Section(Tr("Действия")), buttons));
@@ -194,33 +169,5 @@ internal sealed class ModulePage : PageBase
             panel.Children.Add(UiKit.Card(UiKit.Section(Tr("О модуле")), UiKit.Text(Tr(description))));
 
         return panel;
-    }
-
-    /// <summary>
-    /// Экспериментально: окно программы внутри окна All in One. Рамка видна только со встроенным окном;
-    /// пока программа не запущена или окно не найдено, на её месте общая страница.
-    /// </summary>
-    private FrameworkElement BuildEmbedded()
-    {
-        var module = (ExternalModule)_entry.Module;
-        _embedded = new EmbeddedWindowHost(module);
-        _embeddedFrame = new Border
-        {
-            Style = UiKit.Style("CardBorder"),
-            Padding = new Thickness(0),
-            Height = 640,
-            ClipToBounds = true,
-            Child = _embedded,
-            Visibility = Visibility.Collapsed,
-        };
-        _embedded.AttachedChanged += () => Dispatcher.BeginInvoke(() =>
-        {
-            var attached = _embedded.IsAttached;
-            _embeddedFrame.Visibility = attached ? Visibility.Visible : Visibility.Collapsed;
-            _generic.Visibility = attached ? Visibility.Collapsed : Visibility.Visible;
-        });
-        _wasRunning = module.Status.State == ModuleState.Running;
-        if (_wasRunning) _ = _embedded.AttachAsync();
-        return _embeddedFrame;
     }
 }

@@ -74,8 +74,6 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
 
     public Version HostVersion => RuntimeInfo.HostVersion;
 
-    public bool ExperimentalFeatures => Settings.ExperimentalFeatures;
-
     public IReadOnlyList<ModuleEntry> Entries => _entries;
 
     public IEnumerable<ModuleEntry> Installed => _entries.Where(e => e.IsInstalled);
@@ -418,12 +416,6 @@ public sealed class ModuleManager : IHostServices, IAsyncDisposable
     private void OnUnexpectedExit(ModuleEntry entry)
     {
         Log.Warn($"{entry.Id}: процесс завершился сам");
-        if (!Settings.ExperimentalFeatures || !entry.UserState.RestartOnCrash || entry.IsBusy) return;
-        _ = InvokeOnUiAsync(async () =>
-        {
-            try { await StartAsync(entry); }
-            catch (Exception ex) { _ui.Notify(entry.Name, Tr("Не удалось перезапустить: ") + ex.Message); }
-        });
     }
 
     // ---------- обновления ----------

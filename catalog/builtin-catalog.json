@@ -64,7 +64,6 @@
       "homepage": "https://github.com/Solevaral/TryToCatchMe-client",
       "kind": "external",
       "minHostVersion": "0.2.0",
-      "embeddable": true,
       "source": {
         "type": "github",
         "repo": "Solevaral/TryToCatchMe-client",
