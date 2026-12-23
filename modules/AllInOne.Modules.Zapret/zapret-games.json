@@ -25,6 +25,15 @@
       "help": "Серверы Frontier стоят в Amazon AWS, часть адресов которого заблокирована. Если игра всё равно не подключается — смените стратегию zapret."
     },
     {
+      "id": "wardogs",
+      "name": "WARDOGS",
+      "note": "Игра зависает на экране «Logging In…».",
+      "listGeneral": [
+        "live.wardogs.bulkhead.pragmaengine.com"
+      ],
+      "help": "После включения профиля перезапустите игру. Вход проверен со стратегией general (ALT)."
+    },
+    {
       "id": "apex",
       "name": "Apex Legends",
       "note": "Бесконечное подключение к матчу или зависание при возврате в лобби.",

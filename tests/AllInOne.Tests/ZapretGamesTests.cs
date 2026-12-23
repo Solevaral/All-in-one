@@ -33,6 +33,20 @@ public sealed class ZapretGamesTests : IDisposable
     }
 
     [Fact]
+    public void WardogsOnlyAddsItsLoginDomain()
+    {
+        const string domain = "live.wardogs.bulkhead.pragmaengine.com";
+        var game = _games.Games.Single(g => g.Id == "wardogs");
+        _games.Set(_files, game.Id, true);
+        Assert.Contains(domain, Lines(ZapretGames.ListGeneralFile));
+        Assert.Equal(GameFilterMode.Disabled, _files.ReadGameFilter().Mode);
+        Assert.Equal(IpsetMode.None, _files.ReadIpsetMode());
+        Assert.True(ZapretGames.IsSatisfied(ZapretGames.Read(_files), game));
+        _games.Set(_files, game.Id, false);
+        Assert.DoesNotContain(domain, Lines(ZapretGames.ListGeneralFile));
+    }
+
+    [Fact]
     public void UbisoftFixSetsModesAndExcludesAndUndoesThem()
     {
         _games.Set(_files, "ubisoft", true);
